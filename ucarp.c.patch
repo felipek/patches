@@ -1,0 +1,201 @@
+--- ../ucarp-1.1/src/ucarp.c	2004-08-28 13:04:05.000000000 -0300
++++ src/ucarp.c	2005-01-31 15:11:14.000000000 -0200
+@@ -50,7 +50,7 @@
+            "ucarp --interface=eth0 --srcip=10.1.1.1 --vhid=1 --pass=mypassword \\\n"
+            "      --addr=10.1.1.252 \\\n"
+            "      --upscript=/etc/vip-up.sh --downscript=/etc/vip-down.sh\n"
+-           "\n\n"    
++           "\n\n"
+            "Please report bugs to "), stdout);
+     puts(PACKAGE_BUGREPORT ".\n");
+ 
+@@ -60,7 +60,7 @@
+ static void init_rand(void)
+ {
+     struct timeval tv;
+-    
++
+     gettimeofday(&tv, NULL);
+ #ifdef HAVE_SRANDOMDEV
+     srandomdev();
+@@ -68,109 +68,75 @@
+     srandom((unsigned int) (tv.tv_sec ^ tv.tv_usec ^ (getpid() << 16)));
+ #else
+     srand((unsigned int) (tv.tv_sec ^ tv.tv_usec ^ (getpid() << 16)));
+-#endif    
+-}
+-
+-static void die_mem(void)
+-{
+-    logfile(LOG_ERR, _("Out of memory"));
+-    
+-    exit(EXIT_FAILURE);
++#endif
+ }
+ 
+ int main(int argc, char *argv[])
+ {
+     int option_index = 0;
+     int fodder;
+-    
++    int n;
++
+ #ifdef HAVE_SETLOCALE
+     setlocale(LC_ALL, "");
+ #endif
+     bindtextdomain(PACKAGE, LOCALEDIR);
+     textdomain(PACKAGE);
+-    
++
+     if (argc <= 1) {
+         usage();
+-    }        
++    }
+     while ((fodder = getopt_long(argc, argv, GETOPT_OPTIONS, long_options,
+                                  &option_index)) != -1) {
+         switch (fodder) {
+-        case 'h': {
++        case 'h':
+             usage();
+-        }
+-        case 'i': {
+-            free(interface);
+-            if ((interface = strdup(optarg)) == NULL) {
+-                die_mem();
+-            }
+-            break;            
+-        }
+-        case 's': {
++        case 'i':
++            interface = optarg;
++            break;
++        case 's':
+             if (inet_pton(AF_INET, optarg, &srcip) == 0) {
+                 logfile(LOG_ERR, _("Invalid address: [%s]"), optarg);
+                 return 1;
+             }
+-            break;            
+-        }
+-        case 'v': {
++            break;
++        case 'v':
+             vhid = (unsigned char) strtoul(optarg, NULL, 0);
+-            break;            
+-        }
+-        case 'p': {
+-            free(pass);
+-            if ((pass = strdup(optarg)) == NULL) {
+-                die_mem();
+-            }
+-            break;            
+-        }
+-        case 'P': {
++            break;
++        case 'p':
++            pass = optarg;
++            break;
++        case 'P':
+             preempt = 1;
+             break;
+-        }
+-        case 'a': {
++        case 'a':
+             if (inet_pton(AF_INET, optarg, &vaddr) == 0) {
+                 logfile(LOG_ERR, _("Invalid address: [%s]"), optarg);
+                 return 1;
+-            }            
+-            break;            
+-        }
+-        case 'b': {
+-            advbase = (unsigned char) strtoul(optarg, NULL, 0);
+-            break;            
+-        }
+-        case 'k': {
+-            advskew = (unsigned char) strtoul(optarg, NULL, 0);            
+-            break;            
+-        }
+-        case 'd': {
+-            free(downscript);
+-            if ((downscript = strdup(optarg)) == NULL) {
+-                die_mem();
+             }
+             break;
+-        }
+-        case 'u': {
+-            free(downscript);
+-            if ((upscript = strdup(optarg)) == NULL) {
+-                die_mem();
+-            }
++        case 'b':
++            advbase = (unsigned char) strtoul(optarg, NULL, 0);
+             break;
+-        }
+-        case 'r': {
++        case 'k':
++            advskew = (unsigned char) strtoul(optarg, NULL, 0);
++            break;
++        case 'd':
++            downscript = optarg;
++            break;
++        case 'u':
++            upscript = optarg;
++            break;
++        case 'r':
+             dead_ratio = (unsigned int) strtoul(optarg, NULL, 0);
+             break;
+-        }
+-        case 'z': {
++        case 'z':
+             shutdown_at_exit = 1;
+             break;
+-        }
+-        case 'B': {
++        case 'B':
+             daemonize = 1;
+             break;
+-        }
+-        case 'f': {
+-            int n = 0;
+-
++        case 'f':
+             if (strcasecmp(optarg, "none") == 0) {
+                 no_syslog = 1;
+                 break;
+@@ -185,18 +151,16 @@
+                 logfile(LOG_ERR, _("Unknown syslog facility: [%s]"), optarg);
+             }
+             break;
+-        }            
+-        default: {
++        default:
+             usage();
+         }
+-        }
+     }
+ #ifndef SAVE_DESCRIPTORS
+     if (no_syslog == 0) {
+         openlog("ucarp", LOG_PID, syslog_facility);
+     }
+-#endif    
+-    if (interface == NULL || *interface == 0) {        
++#endif
++    if (interface == NULL || *interface == 0) {
+         interface = pcap_lookupdev(NULL);
+         if (interface == NULL || *interface == 0) {
+             logfile(LOG_ERR, _("You must supply a network interface"));
+@@ -239,12 +203,12 @@
+     if (docarp() != 0) {
+         return 2;
+     }
+-    
++
+ #ifndef SAVE_DESCRIPTORS
+     if (no_syslog == 0) {
+         closelog();
+     }
+-#endif    
+-    
++#endif
++
+     return 0;
+ }
