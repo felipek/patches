@@ -1,0 +1,40 @@
+#!/bin/sh
+
+# co-processos
+# 1  host porta
+# 2  mensagem
+# 3  [processo]
+ConectorCOPROC()
+{(
+	eval "${ubib_CoprocPath:-nc} $1 |&"
+	exec 3>&p
+	echo $2 >&3
+	cat <&p
+	exec 3>&-
+)}
+
+
+# módulo zsh
+# 1  host porta
+# 2  mensagem
+ConectorZSHM()
+{
+	zmodload zsh/net/tcp
+	ztcp $1
+	echo $2 >&$REPLY
+	cat <&$REPLY
+	ztcp -c $REPLY
+}
+
+
+# portal ou device especial
+# 1  host porta
+# 2  mensagem
+ConectorDEV()
+{
+	exec 3<>/${ubib_PortalDevice:-p}/$1
+	echo -e $2 >&3
+	cat <&3
+	exec 3>&-
+}
+
