@@ -1,0 +1,11 @@
+--- seq.c	Wed Jan 21 20:27:02 2004
++++ seq.c.~1~	Mon Jan 26 04:24:20 2004
+@@ -397,6 +397,8 @@
+ 	  step = last;
+ 	  last = scan_double_arg (argv[optind++]);
+ 	}
++      else
++	step = first <= last ? 1.0 : -1.0;
+     }
+ 
+   if (format_str != NULL && equal_width)
