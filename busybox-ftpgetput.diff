@@ -1,0 +1,431 @@
+Index: ./networking/ftpgetput.c
+===================================================================
+RCS file: /var/cvs/busybox/networking/ftpgetput.c,v
+retrieving revision 1.14
+diff -u -r1.14 ftpgetput.c
+--- a/./networking/ftpgetput.c	17 Jan 2004 05:03:31 -0000	1.14
++++ b/./networking/ftpgetput.c	4 Mar 2004 20:45:11 -0000
+@@ -40,6 +40,7 @@
+ #include <signal.h>
+ #include <string.h>
+ #include <unistd.h>
++#include <stdint.h>
+ 
+ #include <netinet/in.h>
+ #include <netdb.h>
+@@ -48,16 +49,18 @@
+ 
+ #include "busybox.h"
+ 
+-typedef struct ftp_host_info_s {
++typedef struct url_info_s {
++	char *proto;
+ 	char *user;
+ 	char *password;
+ 	struct sockaddr_in *s_in;
+-} ftp_host_info_t;
++	char *path;
++} url_info_t;
+ 
+ static char verbose_flag = 0;
+ static char do_continue = 0;
+ 
+-static int ftpcmd(const char *s1, const char *s2, FILE *stream, char *buf)
++static int ftpcmd(FILE *stream, const char *s1, const char *s2, char *buf)
+ {
+ 	if (verbose_flag) {
+ 		bb_error_msg("cmd %s%s", s1, s2);
+@@ -65,9 +68,13 @@
+ 
+ 	if (s1) {
+ 		if (s2) {
+-			fprintf(stream, "%s%s\n", s1, s2);
++			if (fprintf(stream, "%s%s\n", s1, s2) < 0) {
++				bb_perror_msg_and_die("Couldnt send to server\n");
++			}
+ 		} else {
+-			fprintf(stream, "%s\n", s1);
++			if (fprintf(stream, "%s\n", s1) < 1) {
++				bb_perror_msg_and_die("Couldnt send to server\n");
++			}
+ 		}
+ 	}
+ 
+@@ -80,7 +87,7 @@
+ 	return atoi(buf);
+ }
+ 
+-static int xconnect_ftpdata(ftp_host_info_t *server, const char *buf)
++static int xconnect_ftpdata(url_info_t *server, const char *buf)
+ {
+ 	char *buf_ptr;
+ 	unsigned short port_num;
+@@ -97,27 +104,26 @@
+ 	return(xconnect(server->s_in));
+ }
+ 
+-static FILE *ftp_login(ftp_host_info_t *server)
++static FILE *ftp_login(url_info_t *server)
+ {
+ 	FILE *control_stream;
+ 	char buf[512];
+ 
+-	/* Connect to the command socket */
+ 	control_stream = fdopen(xconnect(server->s_in), "r+");
+ 	if (control_stream == NULL) {
+ 		bb_perror_msg_and_die("Couldnt open control stream");
+ 	}
+ 
+-	if (ftpcmd(NULL, NULL, control_stream, buf) != 220) {
++	if (ftpcmd(control_stream, NULL, NULL, buf) != 220) {
+ 		bb_error_msg_and_die("%s", buf + 4);
+ 	}
+ 
+ 	/*  Login to the server */
+-	switch (ftpcmd("USER ", server->user, control_stream, buf)) {
++	switch (ftpcmd(control_stream, "USER ", server->user, buf)) {
+ 	case 230:
+ 		break;
+ 	case 331:
+-		if (ftpcmd("PASS ", server->password, control_stream, buf) != 230) {
++		if (ftpcmd(control_stream, "PASS ", server->password, buf) != 230) {
+ 			bb_error_msg_and_die("PASS error: %s", buf + 4);
+ 		}
+ 		break;
+@@ -125,90 +131,68 @@
+ 		bb_error_msg_and_die("USER error: %s", buf + 4);
+ 	}
+ 
+-	ftpcmd("TYPE I", NULL, control_stream, buf);
++	ftpcmd(control_stream, "TYPE I", NULL, buf);
+ 
+ 	return(control_stream);
+ }
+ 
+ #ifdef CONFIG_FTPGET
+-static int ftp_recieve(ftp_host_info_t *server, FILE *control_stream, 
+-		const char *local_path, char *server_path)
++static int ftp_recieve(url_info_t *remote, url_info_t *local)
+ {
+ 	char buf[512];
+-	off_t filesize = 0;
+ 	int fd_data;
+ 	int fd_local = -1;
+-	off_t beg_range = 0;
++	FILE *control_stream;
+ 
+ 	/* Connect to the data socket */
+-	if (ftpcmd("PASV", NULL, control_stream, buf) != 227) {
++	control_stream = ftp_login(remote);
++	if (ftpcmd(control_stream, "PASV", NULL, buf) != 227) {
+ 		bb_error_msg_and_die("PASV error: %s", buf + 4);
+ 	}
+-	fd_data = xconnect_ftpdata(server, buf);
+-
+-	if (ftpcmd("SIZE ", server_path, control_stream, buf) == 213) {
+-		filesize = atol(buf + 4);
+-	}
+-
+-	if ((local_path[0] == '-') && (local_path[1] == '\0')) {
+-		fd_local = fileno(stdout);
+-		do_continue = 0;
+-	}
++	fd_data = xconnect_ftpdata(remote, buf);
+ 
+ 	if (do_continue) {
+ 		struct stat sbuf;
+-		if (lstat(local_path, &sbuf) < 0) {
+-			bb_perror_msg_and_die("fstat()");
+-		}
+-		if (sbuf.st_size > 0) {
+-			beg_range = sbuf.st_size;
+-		} else {
+-			do_continue = 0;
+-		}
+-	}
+-
+-	if (do_continue) {
+-		sprintf(buf, "REST %ld", (long)beg_range);
+-		if (ftpcmd(buf, NULL, control_stream, buf) != 350) {
+-			do_continue = 0;
+-		} else {
+-			filesize -= beg_range;
++		if (stat(local->path, &sbuf) != -1) {
++			sprintf(buf, "REST %ld", (long)sbuf.st_size);
++			if (ftpcmd(control_stream, buf, NULL, buf) != 350) {
++				do_continue = 0;
++			}
+ 		}
+ 	}
+ 
+-	if (ftpcmd("RETR ", server_path, control_stream, buf) > 150) {
++	if (ftpcmd(control_stream, "RETR ", remote->path, buf) > 150) {
+ 		bb_error_msg_and_die("RETR error: %s", buf + 4);
+ 	}
+ 
+ 	/* only make a local file if we know that one exists on the remote server */
+-	if (fd_local == -1) {
++	if ((local->path[0] == '-') && (local->path[1] == '\0')) {
++		fd_local = fileno(stdout);
++	} else {
+ 		if (do_continue) {
+-			fd_local = bb_xopen(local_path, O_APPEND | O_WRONLY);
++			fd_local = bb_xopen(local->path, O_APPEND | O_WRONLY);
+ 		} else {
+-			fd_local = bb_xopen(local_path, O_CREAT | O_TRUNC | O_WRONLY);
++			fd_local = bb_xopen(local->path, O_CREAT | O_TRUNC | O_WRONLY);
+ 		}
+ 	}
+ 
+ 	/* Copy the file */
+-	if (bb_copyfd_size(fd_data, fd_local, filesize) == -1) {
+-		exit(EXIT_FAILURE);
++	if (bb_copyfd_eof(fd_data, fd_local) == EXIT_FAILURE) {
++		return(EXIT_FAILURE);
+ 	}
+ 
+ 	/* close it all down */
+ 	close(fd_data);
+-	if (ftpcmd(NULL, NULL, control_stream, buf) != 226) {
+-		bb_error_msg_and_die("ftp error: %s", buf + 4);
+-	}
+-	ftpcmd("QUIT", NULL, control_stream, buf);
++	ftpcmd(control_stream, "QUIT", NULL, buf);
+ 	
+ 	return(EXIT_SUCCESS);
+ }
+ #endif
+ 
+ #ifdef CONFIG_FTPPUT
+-static int ftp_send(ftp_host_info_t *server, FILE *control_stream, 
+-		const char *server_path, char *local_path)
++static int ftp_send(url_info_t *remote, url_info_t *local)
+ {
++	FILE *control_stream;
+ 	struct stat sbuf;
+ 	char buf[512];
+ 	int fd_data;
+@@ -216,40 +200,28 @@
+ 	int response;
+ 
+ 	/*  Connect to the data socket */
+-	if (ftpcmd("PASV", NULL, control_stream, buf) != 227) {
++	control_stream = ftp_login(remote);
++	if (ftpcmd(control_stream, "PASV", NULL, buf) != 227) {
+ 		bb_error_msg_and_die("PASV error: %s", buf + 4);
+ 	}
+-	fd_data = xconnect_ftpdata(server, buf);
++	fd_data = xconnect_ftpdata(remote, buf);
+ 
+-	if (ftpcmd("CWD ", server_path, control_stream, buf) != 250) {
++	if ((remote->path == NULL) || (remote->path[0] == '\0')) {
++		remote->path = bb_xstrdup(".");
++	}
++	if (ftpcmd(control_stream, "CWD ", remote->path, buf) != 250) {
+ 		bb_error_msg_and_die("CWD error: %s", buf + 4);
+ 	}
+ 
+ 	/* get the local file */
+-	if ((local_path[0] == '-') && (local_path[1] == '\0')) {
++	if ((local->path[0] == '-') && (local->path[1] == '\0')) {
+ 		fd_local = fileno(stdin);
+ 	} else {
+-		fd_local = bb_xopen(local_path, O_RDONLY);
++		fd_local = bb_xopen(local->path, O_RDONLY);
+ 		fstat(fd_local, &sbuf);
+-
+-		sprintf(buf, "ALLO %lu", (unsigned long)sbuf.st_size);
+-		response = ftpcmd(buf, NULL, control_stream, buf);
+-		switch (response) {
+-		case 200:
+-		case 202:
+-			break;
+-		default:
+-			close(fd_local);
+-			bb_error_msg_and_die("ALLO error: %s", buf + 4);
+-			break;
+-		}
+ 	}
+-	response = ftpcmd("STOR ", local_path, control_stream, buf);
+-	switch (response) {
+-	case 125:
+-	case 150:
+-		break;
+-	default:
++	response = ftpcmd(control_stream, "STOR ", local->path, buf);
++	if ((response != 125) && (response != 150)) {
+ 		close(fd_local);
+ 		bb_error_msg_and_die("STOR error: %s", buf + 4);
+ 	}
+@@ -261,14 +233,76 @@
+ 
+ 	/* close it all down */
+ 	close(fd_data);
+-	if (ftpcmd(NULL, NULL, control_stream, buf) != 226) {
+-		bb_error_msg_and_die("error: %s", buf + 4);
+-	}
+-	ftpcmd("QUIT", NULL, control_stream, buf);
++	ftpcmd(control_stream, "QUIT", NULL, buf);
+ 
+ 	return(EXIT_SUCCESS);
+ }
+ #endif
++/* TODO: change bb_lookup_port to use a static table, and loose port_num */
++static url_info_t *explode_url(char *url, char *default_proto)
++{
++	url_info_t *url_info;
++
++	url_info = xmalloc(sizeof(url_info_t));
++	url_info->s_in = NULL;
++	{
++		char *proto_ptr = strstr(url, "://");
++		if (proto_ptr) {
++			*proto_ptr = '\0';
++			url_info->proto = bb_xstrdup(url);
++			url = proto_ptr + 3;
++		} else {
++			url_info->proto = bb_xstrdup(default_proto);
++		}
++	}
++	{
++		char *host_ptr = strchr(url, '@');
++		if (host_ptr) {
++			char *password_ptr;
++
++			*host_ptr = '\0';
++			password_ptr = strchr(url, ':');
++			if (password_ptr) {
++				/* password was specified */
++				*password_ptr = '\0';
++				password_ptr++;
++				url_info->password = bb_xstrdup(password_ptr);
++			} else {
++				url_info->password = bb_xstrdup("user@busy.box");
++			}
++			url_info->user = bb_xstrdup(url);
++			url = host_ptr + 1;
++		} else {
++			/* Set default username and password */
++			url_info->user = bb_xstrdup("anonymous");
++			url_info->password = bb_xstrdup("user@busy.box");
++		}
++	}
++	/* url now points to host part */
++	{
++		char *path_ptr = strchr(url, '/');
++		if (path_ptr) {
++			char *port_str_ptr;
++			*path_ptr = '\0';
++			path_ptr++;
++			port_str_ptr = strchr(url, ':');
++			if (port_str_ptr == NULL) {
++				port_str_ptr = url_info->proto;
++			} else {
++				*port_str_ptr = '\0';
++			}
++			if (url && *url) {
++				url_info->s_in = xcalloc(0, sizeof(struct sockaddr_in)); 
++				bb_lookup_host(url_info->s_in, url);
++				url_info->s_in->sin_port = bb_lookup_port(port_str_ptr, "tcp", 0);
++			}
++		} else {
++			path_ptr = url;
++		}
++		url_info->path = bb_xstrdup(path_ptr);
++	}
++	return(url_info);
++}
+ 
+ #define FTPGETPUT_OPT_CONTINUE	1
+ #define FTPGETPUT_OPT_VERBOSE	2
+@@ -279,9 +313,6 @@
+ static const struct option ftpgetput_long_options[] = {
+ 	{"continue", 1, NULL, 'c'},
+ 	{"verbose", 0, NULL, 'v'},
+-	{"username", 1, NULL, 'u'},
+-	{"password", 1, NULL, 'p'},
+-	{"port", 1, NULL, 'P'},
+ 	{0, 0, 0, 0}
+ };
+ 
+@@ -289,16 +320,12 @@
+ {
+ 	/* content-length of the file */
+ 	unsigned long opt;
+-	char *port = "ftp";
+-
+-	/* socket to ftp server */
+-	FILE *control_stream;
+-	struct sockaddr_in s_in;
+-
+-	/* continue a prev transfer (-c) */
+-	ftp_host_info_t *server;
++	url_info_t *local;
++	url_info_t *remote;
++	char *local_arg;
++	char *remote_arg;
+ 
+-	int (*ftp_action)(ftp_host_info_t *, FILE *, const char *, char *) = NULL;
++	int (*ftp_action)(url_info_t *, url_info_t *) = NULL;
+ 
+ 	/* Check to see if the command is ftpget or ftput */
+ #ifdef CONFIG_FTPPUT
+@@ -319,21 +346,16 @@
+ 	ftp_action = ftp_recieve;
+ # endif
+ #endif
+-
+-	/* Set default values */
+-	server = xmalloc(sizeof(ftp_host_info_t));
+-	server->user = "anonymous";
+-	server->password = "busybox@";
+ 	verbose_flag = 0;
+ 
+ 	/* 
+ 	 * Decipher the command line 
+ 	 */
+ 	bb_applet_long_options = ftpgetput_long_options;
+-	opt = bb_getopt_ulflags(argc, argv, "cvu:p:P:", &server->user, &server->password, &port);
++	opt = bb_getopt_ulflags(argc, argv, "cv");
+ 
+ 	/* Process the non-option command line arguments */
+-	if (argc - optind != 3) {
++	if (argc - optind != 2) {
+ 		bb_show_usage();
+ 	}
+ 
+@@ -347,18 +369,26 @@
+ 	/* We want to do exactly _one_ DNS lookup, since some
+ 	 * sites (i.e. ftp.us.debian.org) use round-robin DNS
+ 	 * and we want to connect to only one IP... */
+-	server->s_in = &s_in;
+-	bb_lookup_host(&s_in, argv[optind]);
+-	s_in.sin_port = bb_lookup_port(port, "tcp", 21);
++	if (bb_applet_name[3] == 'p') {
++		/* ftpput */
++		local_arg = argv[optind];
++		remote_arg = argv[optind + 1];
++	} else {
++		/* ftpget */
++		remote_arg = argv[optind];
++		local_arg = argv[optind + 1];
++	}
++	remote = explode_url(remote_arg, "ftp");
++	if (remote->s_in == NULL) {
++		bb_error_msg("Invalid URL: %s", remote_arg);
++	}
++	local = explode_url(local_arg, "ftp");
+ 	if (verbose_flag) {
+-		printf("Connecting to %s[%s]:%d\n",
+-				argv[optind], inet_ntoa(s_in.sin_addr), ntohs(s_in.sin_port));
++		printf("Connecting to %s:%d\n", inet_ntoa(remote->s_in->sin_addr), ntohs(remote->s_in->sin_port));
+ 	}
+ 
+ 	/*  Connect/Setup/Configure the FTP session */
+-	control_stream = ftp_login(server);
+-
+-	return(ftp_action(server, control_stream, argv[optind + 1], argv[optind + 2]));
++	return(ftp_action(remote, local));
+ }
+ 
+ /*
