@@ -1,0 +1,30 @@
+--- coreutils/seq.c-	Sun Feb  8 03:17:50 2004
++++ coreutils/seq.c	Sun Feb  8 03:24:20 2004
+@@ -21,12 +21,12 @@ extern int seq_main(int argc, char **arg
+ {
+ 	double last;
+ 	double first = 1;
+-	double increment = 1;
++	double step = 1;
+ 	double i;
+ 
+ 	if (argc == 4) {
+ 		first = atof(argv[1]);
+-		increment = atof(argv[2]);
++		step = atof(argv[2]);
+ 	}
+ 	else if (argc == 3) {
+ 		first = atof(argv[1]);
+@@ -36,7 +36,11 @@ extern int seq_main(int argc, char **arg
+ 	}
+ 	last = atof(argv[argc - 1]);
+ 
+-	for (i = first; ((first <= last) ? (i <= last): (i >= last));i += increment) {
++	if ((first > last) && step > 0) {
++		return(EXIT_SUCCESS);
++	}
++
++	for (i = first; ((first <= last) ? (i <= last): (i >= last)); i += step) {
+ 		printf("%g\n", i);
+ 	}
+ 
