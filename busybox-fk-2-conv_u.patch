@@ -1,0 +1,16 @@
+Index: libbb/dump.c
+===================================================================
+RCS file: /var/cvs/busybox/libbb/dump.c,v
+retrieving revision 1.12
+diff -u -3 -p -b -w -u -r1.12 dump.c
+--- libbb/dump.c	2 May 2004 08:38:53 -0000	1.12
++++ libbb/dump.c	22 Jul 2004 01:21:36 -0000
+@@ -499,7 +499,7 @@ static void conv_u(PR * pr, u_char * p)
+ 	/* od used nl, not lf */
+ 	if (*p <= 0x1f) {
+ 		*pr->cchar = 's';
+-		printf(pr->fmt, list[4 * (int)(*p)]);
++		printf(pr->fmt, list + (4 * (int)*p));
+ 	} else if (*p == 0x7f) {
+ 		*pr->cchar = 's';
+ 		printf(pr->fmt, "del");
