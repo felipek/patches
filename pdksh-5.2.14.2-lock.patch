@@ -1,0 +1,10 @@
+--- exec.c~	2005-03-18 23:17:01 -0300
++++ exec.c	2005-03-18 23:17:45 -0300
+@@ -1369,6 +1369,7 @@ iosetup(iop, tp)
+ 			warningf(TRUE, "%s: restricted", cp);
+ 			return -1;
+ 		}
++		flags |= O_EXLOCK;
+ 		u = open(cp, flags, 0666);
+ #ifdef OS2
+ 		if (u < 0 && strcmp(cp, "/dev/null") == 0)
