@@ -1,0 +1,11 @@
+--- configure.ac	2004-08-28 13:07:18.000000000 -0300
++++ ../ucarp-1.1-felipek/configure.ac	2005-01-31 14:53:54.000000000 -0200
+@@ -27,7 +27,7 @@
+ AC_CHECK_HEADERS([netinet/in.h stdlib.h string.h sys/socket.h sys/time.h])
+ AC_CHECK_HEADERS([ifaddrs.h net/if_dl.h net/if_types.h])
+ AC_CHECK_HEADERS([sys/sockio.h net/if_arp.h])
+-AC_CHECK_HEADERS([fcntl.h sys/fcntl.h ioctl.h sys/ioctl.h])
++AC_CHECK_HEADERS([fcntl.h sys/fcntl.h ioctl.h sys/ioctl.h pcap.h])
+ 
+ dnl Check for endianness
+ AC_C_BIGENDIAN
