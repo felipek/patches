@@ -1,0 +1,130 @@
+diff -ur rac-1.1/src/Makefile rac-1.1-/src/Makefile
+--- rac-1.1/src/Makefile	Tue Apr 20 13:08:44 2004
++++ rac-1.1-/src/Makefile	Tue Apr 20 18:31:26 2004
+@@ -45,7 +45,7 @@
+ #MYDEBUG = -DDEBUG1 -DDEBUG2 -DDEBUG3
+ DFLAGS = -Wall -g -pipe -fPIC -D_GNU_SOURCE $(MYDEBUG)
+ 
+-SOURCE = exec.c  input.c  lib_rac.c
++SOURCE = exec.o  input.o  lib_rac.o
+ 
+ all: $(PROGRAM_NAME)
+ 
+@@ -65,7 +65,7 @@
+ 	-pedantic -o $(PROGRAM_NAME) $(PROGRAM_NAME).c $(SOURCE) -pg
+ 
+ clean:
+-	rm -f $(PROGRAM_NAME) $(PROGRAM_NAME).tgz
++	rm -f *.o $(PROGRAM_NAME) $(PROGRAM_NAME).tgz
+ 
+ install:
+ 	cp $(PROGRAM_NAME) $(TARGET)
+diff -ur rac-1.1/src/input.c rac-1.1-/src/input.c
+--- rac-1.1/src/input.c	Tue Apr 20 13:04:41 2004
++++ rac-1.1-/src/input.c	Tue Apr 20 18:29:13 2004
+@@ -1,6 +1,6 @@
+ /*
+  * Program:   R  A  C
+- * 
++ *
+  * RAC - Rows and Columns, the text extraction tool 
+  * http://aurelio.net/rac
+  *
+@@ -36,25 +36,35 @@
+ 	long int bytes_read, vector_pos, buf_len;
+ 	int realloc_chunk = 50;
+ 	char buf[BUFFER_SIZE];
++	void *ptemp;
+ 
+ 	bytes_read = vector_pos = buf_len = 0;
+ 	rac.num_chars_line = xmalloc(realloc_chunk * sizeof(long int), "get_input_info: num_chars_line");
+-	while (fgets(buf,sizeof(buf),rac.stream) != NULL) {
++	while (fgets(buf, sizeof(buf), rac.stream) != NULL) {
+ 		buf_len = strlen(buf);
+ 		/* test if we have a new line */
+-		if (buf[buf_len-1] == '\n') { 
++		if (buf[buf_len - 1] == '\n') {
+ 			rac.total_lines++;
+ 			vector_pos++;
+-			if ((rac.total_lines % realloc_chunk) == 0)
+-				rac.num_chars_line = realloc(rac.num_chars_line,
+-								(vector_pos+realloc_chunk) * sizeof(long int));
+-			if (!rac.num_chars_line)
+-				error("get_input_info", "vector alloc of chars per line");
+-			if (((bytes_read + buf_len)-LONG_MAX) > 0)
+-				error("get_input_info", "line %li overflow LONG_MAX",rac.total_lines);
+-			
++			if ((rac.total_lines % realloc_chunk) == 0) {
++				ptemp = realloc(rac.num_chars_line,
++						(vector_pos+realloc_chunk) * sizeof(long int));
++
++				if (ptemp != NULL)
++					rac.num_chars_line = ptemp;
++				else {
++					free(rac.num_chars_line);
++					error("get_input_info",
++						"vector alloc of chars/line");
++				}
++			}
++
++			if (((bytes_read + buf_len) - LONG_MAX) > 0)
++				error("get_input_info",
++					"line %li overflow LONG_MAX",rac.total_lines);
++
+ 			bytes_read += buf_len;
+-			rac.num_chars_line[rac.total_lines-1] = bytes_read;
++			rac.num_chars_line[rac.total_lines - 1] = bytes_read;
+ #ifdef DEBUG2
+ 			printf("--- line = %li size = %li\n",rac.total_lines,bytes_read);
+ #endif
+diff -ur rac-1.1/src/lib_rac.c rac-1.1-/src/lib_rac.c
+--- rac-1.1/src/lib_rac.c	Tue Apr 13 11:54:41 2004
++++ rac-1.1-/src/lib_rac.c	Tue Apr 20 18:29:58 2004
+@@ -189,6 +189,7 @@
+ 	long int i, j, k;
+ 	int cmd_num, cmd_size;
+ 	char *token;
++	void *ptemp;
+ 
+ 	*command = xmalloc(CMD_SIZE * sizeof (char *),
+ 			"exec_cmd alloc command's memory.");
+@@ -212,9 +213,13 @@
+ 					error("read_cmd", "overflow cmd_size");
+ 
+ 				cmd_size += CMD_SIZE;
+-				(*command)[k] = (char *) realloc ((*command)[k], cmd_size * sizeof (char));
+-				if (!(*command)[k])
++				ptemp = realloc ((*command)[k], cmd_size * sizeof (char));
++				if (ptemp != NULL)
++					(*command)[k] = ptemp;
++				else {
++					free((*command)[k]);
+ 					error("read_cmd", "realloc command's memory");
++				}
+ 			}
+ 			/* erase the blank characters */
+ 			if (token[i] != ' ') (*command)[k][j++] = token[i];
+@@ -227,15 +232,19 @@
+ 		 * command[k] */
+ 		if (k >= cmd_num) {
+ #ifdef DEBUG2
+-			printf("--- realloc number of commands = %d\n",cmd_num);
++			printf("--- realloc number of commands = %d\n", cmd_num);
+ #endif
+-			if (((cmd_num+CMD_SIZE)-INT_MAX) > 0)
++			if (((cmd_num + CMD_SIZE)-INT_MAX) > 0)
+ 				error("read_cmd", "overflow cmd_num");
+ 
+ 			cmd_num += CMD_SIZE;
+-			*command = (char **) realloc(*command, cmd_num * sizeof(char **));
+-			if (!*command)
++			ptemp = realloc(*command, cmd_num * sizeof(char **));
++			if (ptemp != NULL)
++				*command = ptemp;
++			else {
++				free(*command);
+ 				error("read_cmd", "realloc command's memory");
++			}
+ 		}
+ 	}
+ 	/* return the number of commands
