@@ -1,0 +1,45 @@
+Index: archival/gunzip.c
+===================================================================
+RCS file: /var/cvs/busybox/archival/gunzip.c,v
+retrieving revision 1.81
+diff -u -3 -p -Iusage.h -r1.81 gunzip.c
+--- archival/gunzip.c	25 Apr 2004 05:11:13 -0000	1.81
++++ archival/gunzip.c	5 Sep 2004 05:50:08 -0000
+@@ -74,7 +74,6 @@ static char *license_msg[] = {
+ #define GUNZIP_OPT_STDOUT	1
+ #define GUNZIP_OPT_FORCE	2
+ #define GUNZIP_OPT_TEST		4
+-#define GUNZIP_OPT_DECOMPRESS	8
+ 
+ extern int gunzip_main(int argc, char **argv)
+ {
+Index: coreutils/pwd.c
+===================================================================
+RCS file: /var/cvs/busybox/coreutils/pwd.c,v
+retrieving revision 1.23
+diff -u -3 -p -Iusage.h -r1.23 pwd.c
+--- coreutils/pwd.c	19 Mar 2003 09:11:33 -0000	1.23
++++ coreutils/pwd.c	5 Sep 2004 05:50:09 -0000
+@@ -21,7 +21,6 @@
+  */
+ 
+ #include <stdio.h>
+-#include <stdlib.h>
+ #include "busybox.h"
+ 
+ extern int pwd_main(int argc, char **argv)
+Index: modutils/lsmod.c
+===================================================================
+RCS file: /var/cvs/busybox/modutils/lsmod.c,v
+retrieving revision 1.41
+diff -u -3 -p -Iusage.h -r1.41 lsmod.c
+--- modutils/lsmod.c	15 Mar 2004 08:28:47 -0000	1.41
++++ modutils/lsmod.c	5 Sep 2004 05:51:05 -0000
+@@ -33,7 +33,6 @@
+ #include <dirent.h>
+ #include <ctype.h>
+ #include <assert.h>
+-#include <getopt.h>
+ #include <sys/utsname.h>
+ #include <sys/file.h>
+ #include "busybox.h"
