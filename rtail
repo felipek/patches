@@ -1,0 +1,8 @@
+#!/bin/bash
+#fk'rtail
+[ "$1" ] && while :; do
+	exec 3<>/dev/${tu:-tcp}/${2:-127.1}/${rp:-80} && {
+	s=$(du -b ${1##*/}|tr \\t :) && s="\nRange: bytes=${s%%:*}-"
+	printf "GET /$1 HTTP/1.0$s\n\n" >&3
+	sed 0,/^.$/d <&3; } && sleep ${3:-5}
+done || echo ${0##*/} arq [end] [tem]
