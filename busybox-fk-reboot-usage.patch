@@ -1,0 +1,21 @@
+Index: include/usage.h
+===================================================================
+RCS file: /var/cvs/busybox/include/usage.h,v
+retrieving revision 1.215
+diff -u -3 -p -b -w -u -r1.215 usage.h
+--- include/usage.h	23 Jul 2004 01:27:56 -0000	1.215
++++ include/usage.h	23 Jul 2004 02:43:47 -0000
+@@ -1971,9 +1971,11 @@
+ 	"Returns the absolute pathnames of given argument."
+ 
+ #define reboot_trivial_usage \
+-	""
++	"[-d<delay>]"
+ #define reboot_full_usage \
+-	"Reboot the system."
++	"Reboot the system.\n" \
++	"Options:\n" \
++	"\t-d\t\tdelay interval for rebooting.\n"
+ 
+ #define renice_trivial_usage \
+ 	"priority pid [pid ...]"
