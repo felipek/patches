@@ -1,0 +1,347 @@
+diff -upr pdksh-5.2.14-orig/c_sh.c pdksh-5.2.14/c_sh.c
+--- pdksh-5.2.14-orig/c_sh.c	1999-07-13 13:54:44 -0300
++++ pdksh-5.2.14/c_sh.c	2005-03-18 03:31:35 -0300
+@@ -783,8 +783,10 @@ timex_hook(t, app)
+ 			t->str[0] |= TF_POSIX;
+ 			break;
+ 		  case '?':
++			exstat = 1;
+ 			errorf("time: -%s unknown option", opt.optarg);
+ 		  case ':':
++			exstat = 1;
+ 			errorf("time: -%s requires an argument",
+ 				opt.optarg);
+ 		}
+diff -upr pdksh-5.2.14-orig/eval.c pdksh-5.2.14/eval.c
+--- pdksh-5.2.14-orig/eval.c	1999-07-13 13:48:39 -0300
++++ pdksh-5.2.14/eval.c	2005-03-18 03:30:45 -0300
+@@ -295,6 +295,7 @@ expand(cp, wp, f)
+ 					str = snptreef((char *) 0, 64, "%S",
+ 							varname - 1);
+ 					*end = endc;
++					exstat = 1;
+ 					errorf("%s: bad substitution", str);
+ 				}
+ 				if (f&DOBLANK)
+@@ -427,6 +428,7 @@ expand(cp, wp, f)
+ 				    {
+ 					char *s = Xrestpos(ds, dp, st->base);
+ 
++					exstat = 1;
+ 					errorf("%s: %s", st->var->name,
+ 					    dp == s ? 
+ 					      "parameter null or not set"
+@@ -731,8 +733,10 @@ varsub(xp, sp, word, stypep, slenp)
+ 			zero_ok = p != null;
+ 			c = strlen(p);
+ 		}
+-		if (Flag(FNOUNSET) && c == 0 && !zero_ok)
++		if (Flag(FNOUNSET) && c == 0 && !zero_ok) {
++			exstat = 1;
+ 			errorf("%s: parameter not set", sp);
++		}
+ 		*stypep = 0; /* unqualified variable/string substitution */
+ 		xp->str = str_save(ulton((unsigned long)c, 10), ATEMP);
+ 		return XSUB;
+@@ -826,8 +830,10 @@ varsub(xp, sp, word, stypep, slenp)
+ 	     c == '=' || c == '-' || c == '?' : c == '+'))
+ 		state = XBASE;	/* expand word instead of variable value */
+ 	if (Flag(FNOUNSET) && xp->str == null
+-	    && (ctype(c, C_SUBOP2) || (state != XBASE && c != '+')))
++	    && (ctype(c, C_SUBOP2) || (state != XBASE && c != '+'))) {
++		exstat = 1;
+ 		errorf("%s: parameter not set", sp);
++	}
+ 	return state;
+ }
+ 
+@@ -857,13 +863,17 @@ comsub(xp, cp)
+ 		register struct ioword *io = *t->ioact;
+ 		char *name;
+ 
+-		if ((io->flag&IOTYPE) != IOREAD)
++		if ((io->flag&IOTYPE) != IOREAD) {
++			exstat = 1;
+ 			errorf("funny $() command: %s",
+ 				snptreef((char *) 0, 32, "%R", io));
++		}
+ 		shf = shf_open(name = evalstr(io->name, DOTILDE), O_RDONLY, 0,
+ 			SHF_MAPHI|SHF_CLEXEC);
+-		if (shf == NULL)
++		if (shf == NULL) {
++			exstat = 1;
+ 			errorf("%s: cannot open $() input", name);
++		}
+ 		xp->split = 0;	/* no waitlast() */
+ 	} else {
+ 		int ofd1, pv[2];
+diff -upr pdksh-5.2.14-orig/exec.c pdksh-5.2.14/exec.c
+--- pdksh-5.2.14-orig/exec.c	2005-03-18 02:35:52 -0300
++++ pdksh-5.2.14/exec.c	2005-03-18 03:29:49 -0300
+@@ -144,8 +144,10 @@ execute(t, flags)
+ 				 * cause (non-interactive) shell to exit.
+ 				 */
+ 				if (tp && tp->type == CSHELL
+-				    && (tp->flag & SPEC_BI))
++				    && (tp->flag & SPEC_BI)) {
++					exstat = 1;
+ 					errorf(null);
++				}
+ 				/* Deal with FERREXIT, quitenv(), etc. */
+ 				goto Break;
+ 			}
+@@ -219,8 +221,10 @@ execute(t, flags)
+ 		}
+ # endif /* JOB_SIGS */
+ 		/* Already have a (live) co-process? */
+-		if (coproc.job && coproc.write >= 0)
++		if (coproc.job && coproc.write >= 0) {
++			exstat = 1;
+ 			errorf("coprocess already exists");
++		}
+ 
+ 		/* Can we re-use the existing co-process pipe? */
+ 		coproc_cleanup(TRUE);
+@@ -429,8 +433,10 @@ execute(t, flags)
+ 		ksh_execve(t->str, t->args, ap, (flags & XINTACT) ? 1 : 0);
+ 		if (errno == ENOEXEC)
+ 			scriptexec(t, ap);
+-		else
++		else {
++			exstat = 1;
+ 			errorf("%s: %s", s, strerror(errno));
++		}
+ 	}
+     Break:
+ 	exstat = rv;
+@@ -502,8 +508,10 @@ comexec(t, tp, ap, flags)
+ 				break;
+ 			}
+ 			tp = findcom(cp, FC_BI);
+-			if (tp == NULL)
++			if (tp == NULL) {
++				exstat = 1;
+ 				errorf("builtin: %s: not a builtin", cp);
++			}
+ 			continue;
+ 		} else if (tp->val.f == c_exec) {
+ 			if (ap[1] == NULL)
+@@ -861,6 +869,7 @@ scriptexec(tp, ap)
+ 	ksh_execve(tp->args[0], tp->args, ap, 0);
+ 
+ 	/* report both the program that was run and the bogus shell */
++	exstat = 1;
+ 	errorf("%s: %s: %s", tp->str, shell, strerror(errno));
+ }
+ 
+diff -upr pdksh-5.2.14-orig/expr.c pdksh-5.2.14/expr.c
+--- pdksh-5.2.14-orig/expr.c	1999-04-22 16:54:15 -0300
++++ pdksh-5.2.14/expr.c	2005-03-18 03:28:23 -0300
+@@ -185,6 +185,7 @@ v_evaluate(vp, expr, error_ok)
+ 		if (i == LAEXPR) {
+ 			if (error_ok == KSH_RETURN_ERROR)
+ 				return 0;
++			exstat = 1;
+ 			errorf(null);
+ 		}
+ 		unwind(i);
+diff -upr pdksh-5.2.14-orig/history.c pdksh-5.2.14/history.c
+--- pdksh-5.2.14-orig/history.c	1999-05-10 10:13:06 -0300
++++ pdksh-5.2.14/history.c	2005-03-18 03:28:06 -0300
+@@ -1185,6 +1185,7 @@ histsave(lno, cmd, dowrite)
+ 	const char *cmd;
+ 	int dowrite;
+ {
++	exstat = 1;
+ 	errorf("history not enabled");
+ }
+ #endif /* HISTORY */
+diff -upr pdksh-5.2.14-orig/io.c pdksh-5.2.14/io.c
+--- pdksh-5.2.14-orig/io.c	1999-05-12 10:43:41 -0300
++++ pdksh-5.2.14/io.c	2005-03-18 03:19:03 -0300
+@@ -26,7 +26,6 @@ errorf(fmt, va_alist)
+ 	va_list va;
+ 
+ 	shl_stdout_ok = 0;	/* debugging: note that stdout not valid */
+-	exstat = 1;
+ 	if (*fmt) {
+ 		error_prefix(TRUE);
+ 		SH_VA_START(va, fmt);
+@@ -273,6 +272,7 @@ ksh_dup2(ofd, nfd, errok)
+ 	int ret = dup2(ofd, nfd);
+ 
+ 	if (ret < 0 && errno != EBADF && !errok)
++		exstat = 1;
+ 		errorf("too many files open in shell");
+ 
+ #ifdef DUP2_BROKEN
+@@ -300,8 +300,10 @@ savefd(fd, noclose)
+ 		if (nfd < 0)
+ 			if (errno == EBADF)
+ 				return -1;
+-			else
++			else {
++				exstat = 1;
+ 				errorf("too many files open in shell");
++			}
+ 		if (!noclose)
+ 			close(fd);
+ 	} else
+@@ -328,8 +330,10 @@ void
+ openpipe(pv)
+ 	register int *pv;
+ {
+-	if (pipe(pv) < 0)
++	if (pipe(pv) < 0) {
++		exstat = 1;
+ 		errorf("can't create pipe - try again");
++	}
+ 	pv[0] = savefd(pv[0], 0);
+ 	pv[1] = savefd(pv[1], 0);
+ }
+diff -upr pdksh-5.2.14-orig/jobs.c pdksh-5.2.14/jobs.c
+--- pdksh-5.2.14-orig/jobs.c	2005-03-18 02:35:02 -0300
++++ pdksh-5.2.14/jobs.c	2005-03-18 03:27:29 -0300
+@@ -525,6 +525,7 @@ exchild(t, flags, close_fd)
+ #ifdef JOB_SIGS
+ 		sigprocmask(SIG_SETMASK, &omask, (sigset_t *) 0);
+ #endif /* JOB_SIGS */
++		exstat = 1;
+ 		errorf("cannot fork - try again");
+ 	}
+ 	ischild = i == 0;
+diff -upr pdksh-5.2.14-orig/lex.c pdksh-5.2.14/lex.c
+--- pdksh-5.2.14-orig/lex.c	1999-05-12 10:44:53 -0300
++++ pdksh-5.2.14/lex.c	2005-03-18 03:26:52 -0300
+@@ -856,6 +856,7 @@ yyerror(fmt, va_alist)
+ 	SH_VA_START(va, fmt);
+ 	shf_vfprintf(shl_out, fmt, va);
+ 	va_end(va);
++	exstat = 1;
+ 	errorf(null);
+ }
+ 
+diff -upr pdksh-5.2.14-orig/main.c pdksh-5.2.14/main.c
+--- pdksh-5.2.14-orig/main.c	1999-05-11 10:59:52 -0300
++++ pdksh-5.2.14/main.c	2005-03-18 03:35:03 -0300
+@@ -276,8 +276,10 @@ main(argc, argv)
+ 
+ 	if (Flag(FCOMMAND)) {
+ 		s = pushs(SSTRING, ATEMP);
+-		if (!(s->start = s->str = argv[argi++]))
++		if (!(s->start = s->str = argv[argi++])) {
++			exstat = 2;
+ 			errorf("-c requires an argument");
++		}
+ 		if (argv[argi])
+ 			kshname = argv[argi++];
+ 	} else if (argi < argc && !Flag(FSTDIN)) {
+@@ -836,6 +838,7 @@ aerror(ap, msg)
+ 	const char *msg;
+ {
+ 	internal_errorf(1, "alloc: %s", msg);
++	exstat = 1;
+ 	errorf(null); /* this is never executed - keeps gcc quiet */
+ 	/*NOTREACHED*/
+ }
+diff -upr pdksh-5.2.14-orig/var.c pdksh-5.2.14/var.c
+--- pdksh-5.2.14-orig/var.c	2005-03-18 02:35:02 -0300
++++ pdksh-5.2.14/var.c	2005-03-18 03:26:39 -0300
+@@ -144,8 +144,10 @@ array_index_calc(n, arrayp, valp)
+ 		afree(tmp, ATEMP);
+ 		n = str_nsave(n, p - n, ATEMP);
+ 		evaluate(sub, &rval, KSH_UNWIND_ERROR);
+-		if (rval < 0 || rval > ARRAYMAX)
++		if (rval < 0 || rval > ARRAYMAX) {
++			exstat = 1;
+ 			errorf("%s: subscript out of range", n);
++		}
+ 		*valp = rval;
+ 		afree(sub, ATEMP);
+ 	}
+@@ -171,8 +173,10 @@ global(n)
+ 	h = hash(n);
+ 	c = n[0];
+ 	if (!letter(c)) {
+-		if (array)
++		if (array) {
++			exstat = 1;
+ 			errorf("bad substitution");
++		}
+ 		vp = &vtemp;
+ 		vp->flag = DEFINED;
+ 		vp->type = 0;
+@@ -340,9 +344,11 @@ intval(vp)
+ 	int base;
+ 
+ 	base = getint(vp, &num);
+-	if (base == -1)
++	if (base == -1) {
+ 		/* XXX check calls - is error here ok by POSIX? */
++		exstat = 1;
+ 		errorf("%s: bad number", str_val(vp));
++	}
+ 	return num;
+ }
+ 
+@@ -357,8 +363,10 @@ setstr(vq, s, error_ok)
+ 	error_ok &= ~0x4;
+ 	if ((vq->flag & RDONLY) && !no_ro_check) {
+ 		warningf(TRUE, "%s: is read only", vq->name);
+-		if (!error_ok)
++		if (!error_ok) {
++			exstat = 1;
+ 			errorf(null);
++		}
+ 		return 0;
+ 	}
+ 	if (!(vq->flag&INTEGER)) { /* string dest */
+@@ -631,8 +639,10 @@ typeset(var, set, clr, field, base)
+ 	/* Prevent typeset from creating a local PATH/ENV/SHELL */
+ 	if (Flag(FRESTRICTED) && (strcmp(tvar, "PATH") == 0
+ 				  || strcmp(tvar, "ENV") == 0
+-				  || strcmp(tvar, "SHELL") == 0))
++				  || strcmp(tvar, "SHELL") == 0)) {
++		exstat = 1;
+ 		errorf("%s: restricted", tvar);
++	}
+ 
+ 	vp = (set&LOCAL) ? local(tvar, (set & LOCAL_COPY) ? TRUE : FALSE)
+ 		: global(tvar);
+@@ -645,9 +655,11 @@ typeset(var, set, clr, field, base)
+ 	 * (-L/-R/-Z/-i).
+ 	 */
+ 	if ((vpbase->flag&RDONLY)
+-	    && (val || clr || (set & ~EXPORT)))
++	    && (val || clr || (set & ~EXPORT))) {
+ 		/* XXX check calls - is error here ok by POSIX? */
++		exstat = 1;
+ 		errorf("%s: is read only", tvar);
++	}
+ 	if (val)
+ 		afree(tvar, ATEMP);
+ 
+@@ -710,8 +722,10 @@ typeset(var, set, clr, field, base)
+ 					afree((void *) free_me, t->areap);
+ 			}
+ 		}
+-		if (!ok)
++		if (!ok) {
++		    exstat = 1;
+ 		    errorf(null);
++		}
+ 	}
+ 
+ 	if (val != NULL) {
+@@ -1213,8 +1227,10 @@ set_array(var, reset, vals)
+ 	vp = global(var);
+ 
+ 	/* Note: at&t ksh allows set -A but not set +A of a read-only var */
+-	if ((vp->flag&RDONLY))
++	if ((vp->flag&RDONLY)) {
++		exstat = 1;
+ 		errorf("%s: is read only", var);
++	}
+ 	/* This code is quite non-optimal */
+ 	if (reset > 0)
+ 		/* trash existing values and attributes */
