@@ -1,0 +1,30 @@
+===================================================================
+RCS file: /mnt/opt/openbsd/anoncvs/cvs/ports/sysutils/ggrep/Makefile,v
+retrieving revision 1.1
+retrieving revision 1.2
+diff -u -r1.1 -r1.2
+--- /tmp/T0sC1562	Tue Jan 25 21:58:22 2005
++++ /tmp/T1ce1562	Tue Jan 25 21:58:22 2005
+@@ -1,9 +1,9 @@
+-# $OpenBSD$
++# $OpenBSD: Makefile,v 1.1.1.1 2003/07/06 17:16:32 naddy Exp $
+ 
+ COMMENT=	GNU versions of grep pattern matching utilities
+ 
+ DISTNAME=	grep-2.5.1
+-PKGNAME=	g${DISTNAME}
++PKGNAME=	g${DISTNAME}p0
+ CATEGORIES=	sysutils
+ HOMEPAGE=	http://www.gnu.org/software/grep/grep.html
+ 
+@@ -18,8 +18,9 @@
+ MASTER_SITES=	${MASTER_SITE_GNU:=grep/}
+ 
+ MODULES=	gettext
++LIB_DEPENDS=	pcre.0::devel/pcre
+ 
+-SEPARATE_BUILD=	concurrent
++SEPARATE_BUILD=	simple
+ CONFIGURE_STYLE=gnu
+ CONFIGURE_ARGS=	--program-prefix=g
+ CONFIGURE_ENV=	CPPFLAGS="-I${LOCALBASE}/include" \
