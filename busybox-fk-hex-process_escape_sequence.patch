@@ -1,0 +1,68 @@
+Index: libbb/process_escape_sequence.c
+===================================================================
+RCS file: /var/cvs/busybox/libbb/process_escape_sequence.c,v
+retrieving revision 1.8
+diff -u -3 -p -r1.8 process_escape_sequence.c
+--- libbb/process_escape_sequence.c	26 Jul 2004 12:11:32 -0000	1.8
++++ libbb/process_escape_sequence.c	27 Jul 2004 03:29:16 -0000
+@@ -4,6 +4,7 @@
+  *
+  * Copyright (C) Manuel Novoa III <mjn3@codepoet.org>
+  * and Vladimir Oleynik <dzo@simtreas.ru>
++ * and Aurelien Jacobs <aurel@gnuage.org>
+  *
+  * This program is free software; you can redistribute it and/or modify
+  * it under the terms of the GNU General Public License as published by
+@@ -29,13 +30,16 @@
+ #include "libbb.h"
+ 
+ #define isodigit(c) ((c) >= '0' && (c) <= '7')
+-#define hextobin(c) ((c)>='a'&&(c)<='f' ? (c)-'a'+10 : (c)>='A'&&(c)<='F' ? (c)-'A'+10 : (c)-'0')
++#define hextobin(c) ((c) >= 'a' && (c) <='f' ? \
++					(c) - 'a' + 10 : (c) >= 'A' \
++					&& (c) <= 'F' ? (c) - 'A' + 10 : (c) - '0')
+ #define octtobin(c) ((c) - '0')
++
+ char bb_process_escape_sequence(const char **ptr)
+ {
+-	const char *p, *q;
+ 	unsigned int num_digits, r, n, hexescape;
+-	static const char charmap[] = {
++	const char *p, *q;
++	const char charmap[] = {
+ 		'a',  'b',  'f',  'n',  'r',  't',  'v',  '\\', 0,
+ 		'\a', '\b', '\f', '\n', '\r', '\t', '\v', '\\', '\\' };
+ 
+@@ -52,7 +56,10 @@ char bb_process_escape_sequence(const ch
+ 			r = n * 16 + hextobin(*q);
+ 		} else if (isodigit(*q)) {
+ 			r = n * 8 + octtobin(*q);
++		} else {
++			break;
+ 		}
++
+ 		if (r <= UCHAR_MAX) {
+ 			n = r;
+ 			++q;
+@@ -60,10 +67,11 @@ char bb_process_escape_sequence(const ch
+ 				continue;
+ 			}
+ 		}
++
+ 		break;
+ 	} while (1);
+ 
+-	if (num_digits == 0) {	/* mnemonic escape sequence? */
++	if (num_digits == 0) {
+ 		p = charmap;
+ 		do {
+ 			if (*p == *q) {
+@@ -71,7 +79,7 @@ char bb_process_escape_sequence(const ch
+ 				break;
+ 			}
+ 		} while (*++p);
+-		n = *(p+(sizeof(charmap)/2));
++		n = *(p + (sizeof(charmap) / 2));
+ 	}
+ 
+ 	*ptr = q;
