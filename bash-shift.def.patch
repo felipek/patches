@@ -1,0 +1,11 @@
+--- builtins/shift.def-	Mon Feb  9 15:46:57 2004
++++ builtins/shift.def	Mon Feb  9 15:47:24 2004
+@@ -68,7 +68,7 @@ shift_builtin (list)
+   else if (times > number_of_args ())
+     {
+       if (print_shift_error)
+-	sh_erange (list->word->word, "shift count");
++	sh_erange (list ? list->word->word : "0", "shift count");
+       return (EXECUTION_FAILURE);
+     }
+ 
