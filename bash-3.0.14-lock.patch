@@ -1,0 +1,80 @@
+diff -pru bash-3.0/builtins/shopt.def bash-3.0-felipek/builtins/shopt.def
+--- bash-3.0/builtins/shopt.def	2003-12-19 21:02:29 -0300
++++ bash-3.0-felipek/builtins/shopt.def	2005-03-19 15:03:43 -0300
+@@ -123,6 +123,7 @@ static struct {
+ #endif
+   { "dotglob", &glob_dot_filenames, (shopt_set_func_t *)NULL },
+   { "execfail", &no_exit_on_failed_exec, (shopt_set_func_t *)NULL },
++  { "exlock", &open_exlock, (shopt_set_func_t *)NULL },
+   { "expand_aliases", &expand_aliases, (shopt_set_func_t *)NULL },
+ #if defined (DEBUGGER)
+   { "extdebug", &debugging_mode, (shopt_set_func_t *)NULL },
+@@ -155,6 +156,7 @@ static struct {
+   { "no_empty_cmd_completion", &no_empty_command_completion, (shopt_set_func_t *)NULL },
+ #endif
+   { "nocaseglob", &glob_ignore_case, (shopt_set_func_t *)NULL },
++  { "nonblock", &open_nonblock, (shopt_set_func_t *)NULL },
+   { "nullglob",	&allow_null_glob_expansion, (shopt_set_func_t *)NULL },
+ #if defined (PROGRAMMABLE_COMPLETION)
+   { "progcomp", &prog_completion_enabled, (shopt_set_func_t *)NULL },
+diff -pru bash-3.0/flags.c bash-3.0-felipek/flags.c
+--- bash-3.0/flags.c	2004-07-16 22:19:42 -0300
++++ bash-3.0-felipek/flags.c	2005-03-19 14:44:32 -0300
+@@ -159,6 +159,12 @@ int function_trace_mode = 0;
+ /* Non-zero means that shell functions inherit the ERR trap. */
+ int error_trace_mode = 0;
+ 
++/* Non-zero means that open(2) will use O_NONBLOCK flag. */
++int open_nonblock = 0;
++
++/* Non-zero means that redirections will use an advisory exclusive lock. */
++int open_exlock = 0;
++
+ /* Non-zero means that the rightmost non-zero exit status in a pipeline
+    is the exit status of the entire pipeline.  If each processes exits
+    with a 0 status, the status of the pipeline is 0. */
+diff -pru bash-3.0/flags.h bash-3.0-felipek/flags.h
+--- bash-3.0/flags.h	2003-09-12 18:27:26 -0300
++++ bash-3.0-felipek/flags.h	2005-03-19 14:44:32 -0300
+@@ -47,7 +47,8 @@ extern int
+   echo_command_at_execute, no_invisible_vars, noclobber,
+   hashing_enabled, forced_interactive, privileged_mode,
+   asynchronous_notification, interactive_comments, no_symbolic_links,
+-  function_trace_mode, error_trace_mode, pipefail_opt;
++  function_trace_mode, error_trace_mode, pipefail_opt,
++  open_exlock, open_nonblock;
+ 
+ #if 0
+ extern int lexical_scoping;
+diff -pru bash-3.0/redir.c bash-3.0-felipek/redir.c
+--- bash-3.0/redir.c	2003-12-19 18:01:29 -0300
++++ bash-3.0-felipek/redir.c	2005-03-19 14:44:32 -0300
+@@ -577,7 +577,7 @@ redir_open (filename, flags, mode, ri)
+      int flags, mode;
+      enum r_instruction ri;
+ {
+-  int fd, r;
++  int fd, r, lock;
+ 
+   r = find_string_in_alist (filename, _redir_special_filenames, 1);
+   if (r >= 0)
+@@ -593,7 +593,19 @@ redir_open (filename, flags, mode, ri)
+     }
+   else
+     {
++      if (open_nonblock)
++	flags |= O_NONBLOCK;
+       fd = open (filename, flags, mode);
++      if (open_exlock) {
++	lock = LOCK_EX;
++	if (open_nonblock)
++	  lock |= LOCK_NB;
++	r = flock(fd, lock);
++	if (r < 0) {
++	  close(fd);
++	  fd = -1;
++	}
++      }
+ #if defined (AFS)
+       if ((fd < 0) && (errno == EACCES))
+ 	fd = open (filename, flags & ~O_CREAT, mode);
