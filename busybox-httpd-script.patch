@@ -1,0 +1,99 @@
+--- busybox-1.00-pre7/networking/httpd.c-old	2004-02-04 12:10:28.000000000 +0100
++++ busybox-1.00-pre7/networking/httpd.c	2004-02-16 22:49:13.215011832 +0100
+@@ -243,6 +243,9 @@ typedef struct
+ #ifdef CONFIG_FEATURE_HTTPD_CONFIG_WITH_MIME_TYPES
+   Htaccess *mime_a;             /* config mime types */
+ #endif
++#ifdef CONFIG_FEATURE_HTTPD_CONFIG_WITH_SCRIPT_INTERPR
++  Htaccess *script_i;             /* config script interpreters */
++#endif
+ 
+ #ifndef CONFIG_FEATURE_HTTPD_USAGE_FROM_INETD_ONLY
+   int accepted_socket;
+@@ -503,6 +506,9 @@ static void parse_conf(const char *path,
+ #ifdef CONFIG_FEATURE_HTTPD_CONFIG_WITH_MIME_TYPES
+ 	free_config_lines(&config->mime_a);
+ #endif
++#ifdef CONFIG_FEATURE_HTTPD_CONFIG_WITH_SCRIPT_INTERPR
++	free_config_lines(&config->script_i);
++#endif
+     }
+ #endif
+ 
+@@ -566,6 +572,9 @@ static void parse_conf(const char *path,
+ #ifdef CONFIG_FEATURE_HTTPD_CONFIG_WITH_MIME_TYPES
+ 	   && *p0 != '.'
+ #endif
++#ifdef CONFIG_FEATURE_HTTPD_CONFIG_WITH_SCRIPT_INTERPR
++	   && *p0 != '*'
++#endif
+ 	  )
+ 	       continue;
+ 	if(*p0 == 'A' || *p0 == 'D') {
+@@ -653,6 +662,14 @@ static void parse_conf(const char *path,
+ 		continue;
+ 	    }
+ #endif
++#ifdef CONFIG_FEATURE_HTTPD_CONFIG_WITH_SCRIPT_INTERPR
++	    if(*cf == '*') {
++		/* config script interpreter line move top for overwrite previous */
++		cur->next = config->script_i;
++		config->script_i = cur;
++		continue;
++	    }
++#endif
+ #ifdef CONFIG_FEATURE_HTTPD_BASIC_AUTH
+ 	    free(p0);
+ 	    if(prev == NULL) {
+@@ -1166,10 +1183,29 @@ static int sendCgi(const char *url,
+ 		*script = '\0';
+ 		if(chdir(realpath_buff) == 0) {
+ 		  *script = '/';
++
++                  addEnv("SCRIPT_FILENAME",    "",         realpath_buff);
++
+ 		  // now run the program.  If it fails,
+ 		  // use _exit() so no destructors
+ 		  // get called and make a mess.
+-		  execv(realpath_buff, argp);
++#ifdef CONFIG_FEATURE_HTTPD_CONFIG_WITH_SCRIPT_INTERPR
++		  Htaccess * cur;
++		  char *interpr = NULL;
++		  char *suffix = strrchr(purl, '.');
++
++		  for (cur = config->script_i; cur; cur = cur->next) {
++			if(strcmp(cur->before_colon + 1, suffix) == 0) {
++				interpr = cur->after_colon;
++				break;
++			}
++		  }
++	
++		  if (interpr)
++		  	execv(interpr, argp);
++		  else
++#endif
++		 	execv(realpath_buff, argp);
+ 		}
+ 	    }
+       }
+--- busybox-1.00-pre7/networking/Config.in-old	2003-10-22 11:58:33.000000000 +0200
++++ busybox-1.00-pre7/networking/Config.in	2004-02-16 19:07:20.000000000 +0100
+@@ -123,6 +123,18 @@ config CONFIG_FEATURE_HTTPD_SET_CGI_VARS
+ 	  to 'bar'.  In addition, this option sets a variable that
+ 	  lists all the argument names.  e.g. CGI_VARNAMES_="name1 name2".
+ 
++config CONFIG_FEATURE_HTTPD_CONFIG_WITH_SCRIPT_INTERPR
++	bool "  Enable support for running scripts through an interpreter"
++	default n
++	depends on CONFIG_FEATURE_HTTPD_CGI
++	help
++	  This option enables support for running scripts through an 
++	  interpreter. Turn this on, if you want PHP scripts to work 
++	  properly. You need to supply an addition line in your httpd 
++	  config file:
++	  
++	  *.php:/path/to/your/php
++
+ config CONFIG_FEATURE_HTTPD_ENCODE_URL_STR
+ 	bool "  Enable the -e option for shell script CGI simplification."
+ 	default y
