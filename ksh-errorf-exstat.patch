@@ -1,0 +1,374 @@
+? ksh-errorf-exstat.patch
+Index: c_sh.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/c_sh.c,v
+retrieving revision 1.28
+diff -u -p -r1.28 c_sh.c
+--- c_sh.c	2 Feb 2005 07:53:01 -0000	1.28
++++ c_sh.c	27 Mar 2005 19:47:11 -0000
+@@ -786,9 +786,9 @@ timex_hook(struct op *t, char **volatile
+ 			t->str[0] |= TF_POSIX;
+ 			break;
+ 		  case '?':
+-			errorf("time: -%s unknown option", opt.optarg);
++			errorf(1, "time: -%s unknown option", opt.optarg);
+ 		  case ':':
+-			errorf("time: -%s requires an argument",
++			errorf(1, "time: -%s requires an argument",
+ 				opt.optarg);
+ 		}
+ 	/* Copy command words down over options. */
+Index: eval.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/eval.c,v
+retrieving revision 1.26
+diff -u -p -r1.26 eval.c
+--- eval.c	25 Feb 2005 11:21:16 -0000	1.26
++++ eval.c	27 Mar 2005 19:47:21 -0000
+@@ -280,7 +280,7 @@ expand(char *cp,	/* input word */
+ 					*end = EOS;
+ 					str = snptreef(NULL, 64, "%S", sp);
+ 					*end = endc;
+-					errorf("%s: bad substitution", str);
++					errorf(1, "%s: bad substitution", str);
+ 				}
+ 				if (f&DOBLANK)
+ 					doblank++;
+@@ -413,7 +413,7 @@ expand(char *cp,	/* input word */
+ 				    {
+ 					char *s = Xrestpos(ds, dp, st->base);
+ 
+-					errorf("%s: %s", st->var->name,
++					errorf(1, "%s: %s", st->var->name,
+ 					    dp == s ?
+ 					      "parameter null or not set"
+ 					    : (debunk(s, s, strlen(s) + 1), s));
+@@ -730,7 +730,7 @@ varsub(Expand *xp, char *sp, char *word,
+ 			c = strlen(p);
+ 		}
+ 		if (Flag(FNOUNSET) && c == 0 && !zero_ok)
+-			errorf("%s: parameter not set", sp);
++			errorf(1, "%s: parameter not set", sp);
+ 		*stypep = 0; /* unqualified variable/string substitution */
+ 		xp->str = str_save(ulton((unsigned long)c, 10), ATEMP);
+ 		return XSUB;
+@@ -827,7 +827,7 @@ varsub(Expand *xp, char *sp, char *word,
+ 		state = XBASE;	/* expand word instead of variable value */
+ 	if (Flag(FNOUNSET) && xp->str == null
+ 	    && (ctype(c, C_SUBOP2) || (state != XBASE && c != '+')))
+-		errorf("%s: parameter not set", sp);
++		errorf(1, "%s: parameter not set", sp);
+ 	return state;
+ }
+ 
+@@ -856,12 +856,12 @@ comsub(Expand *xp, char *cp)
+ 		char *name;
+ 
+ 		if ((io->flag&IOTYPE) != IOREAD)
+-			errorf("funny $() command: %s",
++			errorf(1, "funny $() command: %s",
+ 				snptreef((char *) 0, 32, "%R", io));
+ 		shf = shf_open(name = evalstr(io->name, DOTILDE), O_RDONLY, 0,
+ 			SHF_MAPHI|SHF_CLEXEC);
+ 		if (shf == NULL)
+-			errorf("%s: cannot open $() input", name);
++			errorf(1, "%s: cannot open $() input", name);
+ 		xp->split = 0;	/* no waitlast() */
+ 	} else {
+ 		int ofd1, pv[2];
+Index: exec.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/exec.c,v
+retrieving revision 1.39
+diff -u -p -r1.39 exec.c
+--- exec.c	22 Dec 2004 18:57:28 -0000	1.39
++++ exec.c	27 Mar 2005 19:47:31 -0000
+@@ -103,7 +103,7 @@ execute(struct op *volatile t,
+ 				 */
+ 				if (tp && tp->type == CSHELL
+ 				    && (tp->flag & SPEC_BI))
+-					errorf(null);
++					errorf(1, null);
+ 				/* Deal with FERREXIT, quitenv(), etc. */
+ 				goto Break;
+ 			}
+@@ -172,7 +172,7 @@ execute(struct op *volatile t,
+ 		}
+ 		/* Already have a (live) co-process? */
+ 		if (coproc.job && coproc.write >= 0)
+-			errorf("coprocess already exists");
++			errorf(1, "coprocess already exists");
+ 
+ 		/* Can we re-use the existing co-process pipe? */
+ 		coproc_cleanup(true);
+@@ -358,7 +358,7 @@ execute(struct op *volatile t,
+ 		if (errno == ENOEXEC)
+ 			scriptexec(t, ap);
+ 		else
+-			errorf("%s: %s", s, strerror(errno));
++			errorf(1, "%s: %s", s, strerror(errno));
+ 	}
+     Break:
+ 	exstat = rv;
+@@ -426,7 +426,7 @@ comexec(struct op *t, struct tbl *volati
+ 			}
+ 			tp = findcom(cp, FC_BI);
+ 			if (tp == NULL)
+-				errorf("builtin: %s: not a builtin", cp);
++				errorf(1, "builtin: %s: not a builtin", cp);
+ 			continue;
+ 		} else if (tp->val.f == c_exec) {
+ 			if (ap[1] == NULL)
+@@ -693,7 +693,7 @@ scriptexec(struct op *tp, char **ap)
+ 	execve(tp->args[0], tp->args, ap);
+ 
+ 	/* report both the program that was run and the bogus shell */
+-	errorf("%s: %s: %s", tp->str, shell, strerror(errno));
++	errorf(1, "%s: %s: %s", tp->str, shell, strerror(errno));
+ }
+ 
+ int
+Index: expr.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/expr.c,v
+retrieving revision 1.17
+diff -u -p -r1.17 expr.c
+--- expr.c	2 Feb 2005 07:53:01 -0000	1.17
++++ expr.c	27 Mar 2005 19:47:37 -0000
+@@ -184,7 +184,7 @@ v_evaluate(struct tbl *vp, const char *e
+ 		if (i == LAEXPR) {
+ 			if (error_ok == KSH_RETURN_ERROR)
+ 				return 0;
+-			errorf(null);
++			errorf(1, null);
+ 		}
+ 		unwind(i);
+ 		/*NOTREACHED*/
+Index: history.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/history.c,v
+retrieving revision 1.29
+diff -u -p -r1.29 history.c
+--- history.c	22 Dec 2004 17:14:34 -0000	1.29
++++ history.c	27 Mar 2005 19:47:41 -0000
+@@ -983,6 +983,6 @@ hist_finish(void)
+ void
+ histsave(int lno, const char *cmd, int dowrite)
+ {
+-	errorf("history not enabled");
++	errorf(1, "history not enabled");
+ }
+ #endif /* HISTORY */
+Index: io.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/io.c,v
+retrieving revision 1.20
+diff -u -p -r1.20 io.c
+--- io.c	30 Dec 2004 21:34:24 -0000	1.20
++++ io.c	27 Mar 2005 19:47:41 -0000
+@@ -17,12 +17,12 @@ static int initio_done;
+ 
+ /* A shell error occurred (eg, syntax error, etc.) */
+ void
+-errorf(const char *fmt, ...)
++errorf(int status, const char *fmt, ...)
+ {
+ 	va_list va;
+ 
+ 	shl_stdout_ok = 0;	/* debugging: note that stdout not valid */
+-	exstat = 1;
++	exstat = status;
+ 	if (*fmt) {
+ 		error_prefix(true);
+ 		va_start(va, fmt);
+@@ -223,7 +223,7 @@ ksh_dup2(int ofd, int nfd, int errok)
+ 	int ret = dup2(ofd, nfd);
+ 
+ 	if (ret < 0 && errno != EBADF && !errok)
+-		errorf("too many files open in shell");
++		errorf(1, "too many files open in shell");
+ 
+ 	return ret;
+ }
+@@ -243,7 +243,7 @@ savefd(int fd, int noclose)
+ 			if (errno == EBADF)
+ 				return -1;
+ 			else
+-				errorf("too many files open in shell");
++				errorf(1, "too many files open in shell");
+ 		}
+ 		if (!noclose)
+ 			close(fd);
+@@ -270,7 +270,7 @@ void
+ openpipe(int *pv)
+ {
+ 	if (pipe(pv) < 0)
+-		errorf("can't create pipe - try again");
++		errorf(1, "can't create pipe - try again");
+ 	pv[0] = savefd(pv[0], 0);
+ 	pv[1] = savefd(pv[1], 0);
+ }
+Index: jobs.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/jobs.c,v
+retrieving revision 1.32
+diff -u -p -r1.32 jobs.c
+--- jobs.c	25 Feb 2005 11:21:16 -0000	1.32
++++ jobs.c	27 Mar 2005 19:47:56 -0000
+@@ -392,7 +392,7 @@ exchild(struct op *t, int flags,
+ 		kill_job(j, SIGKILL);
+ 		remove_job(j, "fork failed");
+ 		sigprocmask(SIG_SETMASK, &omask, (sigset_t *) 0);
+-		errorf("cannot fork - try again");
++		errorf(1, "cannot fork - try again");
+ 	}
+ 	ischild = i == 0;
+ 	if (ischild)
+Index: lex.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/lex.c,v
+retrieving revision 1.35
+diff -u -p -r1.35 lex.c
+--- lex.c	21 Feb 2005 16:01:58 -0000	1.35
++++ lex.c	27 Mar 2005 19:48:08 -0000
+@@ -894,7 +894,7 @@ yyerror(const char *fmt, ...)
+ 	va_start(va, fmt);
+ 	shf_vfprintf(shl_out, fmt, va);
+ 	va_end(va);
+-	errorf(null);
++	errorf(1, null);
+ }
+ 
+ /*
+Index: main.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/main.c,v
+retrieving revision 1.36
+diff -u -p -r1.36 main.c
+--- main.c	21 Feb 2005 16:01:58 -0000	1.36
++++ main.c	27 Mar 2005 19:48:13 -0000
+@@ -265,7 +265,7 @@ main(int argc, char *argv[])
+ 	if (Flag(FCOMMAND)) {
+ 		s = pushs(SSTRING, ATEMP);
+ 		if (!(s->start = s->str = argv[argi++]))
+-			errorf("-c requires an argument");
++			errorf(2, "-c requires an argument");
+ 		if (argv[argi])
+ 			kshname = argv[argi++];
+ 	} else if (argi < argc && !Flag(FSTDIN)) {
+@@ -273,8 +273,8 @@ main(int argc, char *argv[])
+ 		s->file = argv[argi++];
+ 		s->u.shf = shf_open(s->file, O_RDONLY, 0, SHF_MAPHI|SHF_CLEXEC);
+ 		if (s->u.shf == NULL) {
+-			exstat = 127; /* POSIX */
+-			errorf("%s: %s", s->file, strerror(errno));
++			/* POSIX requires 127. See 4.128.14. */
++			errorf(127, "%s: %s", s->file, strerror(errno));
+ 		}
+ 		kshname = s->file;
+ 	} else {
+@@ -752,6 +752,6 @@ void
+ aerror(Area *ap, const char *msg)
+ {
+ 	internal_errorf(1, "alloc: %s", msg);
+-	errorf(null); /* this is never executed - keeps gcc quiet */
++	errorf(1, null); /* this is never executed - keeps gcc quiet */
+ 	/*NOTREACHED*/
+ }
+Index: proto.h
+===================================================================
+RCS file: /cvs/src/bin/ksh/proto.h,v
+retrieving revision 1.25
+diff -u -p -r1.25 proto.h
+--- proto.h	2 Feb 2005 07:53:01 -0000	1.25
++++ proto.h	27 Mar 2005 19:48:13 -0000
+@@ -97,8 +97,8 @@ char  **hist_get_newest(int);
+ 
+ #endif /* HISTORY */
+ /* io.c */
+-void 	errorf(const char *, ...)
+-	    __attribute__((__noreturn__, __format__ (printf, 1, 2)));
++void 	errorf(int, const char *, ...)
++	    __attribute__((__noreturn__, __format__ (printf, 2, 3)));
+ void 	warningf(int, const char *, ...)
+ 	    __attribute__((__format__ (printf, 2, 3)));
+ void 	bi_errorf(const char *, ...)
+Index: var.c
+===================================================================
+RCS file: /cvs/src/bin/ksh/var.c,v
+retrieving revision 1.23
+diff -u -p -r1.23 var.c
+--- var.c	2 Feb 2005 07:53:01 -0000	1.23
++++ var.c	27 Mar 2005 19:48:21 -0000
+@@ -143,7 +143,7 @@ array_index_calc(const char *n, bool *ar
+ 		n = str_nsave(n, p - n, ATEMP);
+ 		evaluate(sub, &rval, KSH_UNWIND_ERROR, true);
+ 		if (rval < 0 || rval > ARRAYMAX)
+-			errorf("%s: subscript out of range", n);
++			errorf(1, "%s: subscript out of range", n);
+ 		*valp = rval;
+ 		afree(sub, ATEMP);
+ 	}
+@@ -169,7 +169,7 @@ global(const char *n)
+ 	c = n[0];
+ 	if (!letter(c)) {
+ 		if (array)
+-			errorf("bad substitution");
++			errorf(1, "bad substitution");
+ 		vp = &vtemp;
+ 		vp->flag = DEFINED;
+ 		vp->type = 0;
+@@ -336,7 +336,7 @@ intval(struct tbl *vp)
+ 	base = getint(vp, &num, false);
+ 	if (base == -1)
+ 		/* XXX check calls - is error here ok by POSIX? */
+-		errorf("%s: bad number", str_val(vp));
++		errorf(1, "%s: bad number", str_val(vp));
+ 	return num;
+ }
+ 
+@@ -349,7 +349,7 @@ setstr(struct tbl *vq, const char *s, in
+ 	if ((vq->flag & RDONLY) && !no_ro_check) {
+ 		warningf(true, "%s: is read only", vq->name);
+ 		if (!error_ok)
+-			errorf(null);
++			errorf(1, null);
+ 		return 0;
+ 	}
+ 	if (!(vq->flag&INTEGER)) { /* string dest */
+@@ -620,7 +620,7 @@ typeset(const char *var, Tflag set, Tfla
+ 	if (Flag(FRESTRICTED) && (strcmp(tvar, "PATH") == 0
+ 				  || strcmp(tvar, "ENV") == 0
+ 				  || strcmp(tvar, "SHELL") == 0))
+-		errorf("%s: restricted", tvar);
++		errorf(1, "%s: restricted", tvar);
+ 
+ 	vp = (set&LOCAL) ? local(tvar, (set & LOCAL_COPY) ? true : false)
+ 		: global(tvar);
+@@ -635,7 +635,7 @@ typeset(const char *var, Tflag set, Tfla
+ 	if ((vpbase->flag&RDONLY)
+ 	    && (val || clr || (set & ~EXPORT)))
+ 		/* XXX check calls - is error here ok by POSIX? */
+-		errorf("%s: is read only", tvar);
++		errorf(1, "%s: is read only", tvar);
+ 	if (val)
+ 		afree(tvar, ATEMP);
+ 
+@@ -699,7 +699,7 @@ typeset(const char *var, Tflag set, Tfla
+ 			}
+ 		}
+ 		if (!ok)
+-		    errorf(null);
++		    errorf(1, null);
+ 	}
+ 
+ 	if (val != NULL) {
+@@ -1184,7 +1184,7 @@ set_array(const char *var, int reset, ch
+ 
+ 	/* Note: at&t ksh allows set -A but not set +A of a read-only var */
+ 	if ((vp->flag&RDONLY))
+-		errorf("%s: is read only", var);
++		errorf(1, "%s: is read only", var);
+ 	/* This code is quite non-optimal */
+ 	if (reset > 0)
+ 		/* trash existing values and attributes */
