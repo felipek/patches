@@ -1,0 +1,16 @@
+Index: libbb/interface.c
+===================================================================
+RCS file: /var/cvs/busybox/libbb/interface.c,v
+retrieving revision 1.24
+diff -u -3 -p -b -w -u -r1.24 interface.c
+--- libbb/interface.c	12 Aug 2004 16:52:00 -0000	1.24
++++ libbb/interface.c	21 Aug 2004 06:51:27 -0000
+@@ -1016,7 +1016,7 @@ char *get_name(char *name, char *p)
+ 		/* first ':' not found - return empty */
+ 		name[0]='\0';
+ 	}
+-	return p;
++	return p + 1;
+ }
+ 
+ /* If scanf supports size qualifiers for %n conversions, then we can
