@@ -1,0 +1,109 @@
+Index: ./networking/route.c
+===================================================================
+RCS file: /var/cvs/busybox/networking/route.c,v
+retrieving revision 1.22
+diff -u -r1.22 route.c
+--- a/./networking/route.c	19 Mar 2003 09:12:39 -0000	1.22
++++ b/./networking/route.c	5 Mar 2004 12:40:35 -0000
+@@ -646,60 +646,69 @@
+ 
+ int route_main(int argc, char **argv)
+ {
++	/* check options */
+ 	int opt;
+ 	int what = 0;
++	int noresolve = 0;
++	int extended = 0;
+ 
+ #ifdef CONFIG_FEATURE_IPV6
+ 	int af = AF_INET;
+ #endif
+ 
+-	if (!argv[1] || (argv[1][0] == '-')) {
+-		/* check options */
+-		int noresolve = 0;
+-		int extended = 0;
+-
+-		while ((opt = getopt(argc, argv, "A:ne")) > 0) {
+-			switch (opt) {
+-			case 'n':
+-				noresolve = 1;
+-				break;
+-			case 'e':
+-				extended = 1;
+-				break;
+-			case 'A':
++	/* check first group of options */
++	while ((opt = getopt(argc, argv, "A:ne")) > 0) {
++		switch (opt) {
++		case 'n':
++			noresolve = 1;
++			break;
++		case 'e':
++			extended = 1;
++			break;
++		case 'A':
+ #ifdef CONFIG_FEATURE_IPV6
+-				if (strcmp(optarg, "inet6") == 0)
+-					af = AF_INET6;
+-				break;
++			if (strcmp(optarg, "inet6") == 0) {
++				af = AF_INET6;
++			} else
+ #endif
+-			default:
++			if (strcmp(optarg, "inet") != 0) {
+ 				bb_show_usage();
+ 			}
++			break;
++		default:
++			goto check_verb;
+ 		}
++	}
+ 
++check_verb:
++	if (argv[optind] == NULL) {
+ #ifdef CONFIG_FEATURE_IPV6
+-		if (af == AF_INET6)
++		if (af == AF_INET6) {
+ 			INET6_displayroutes(*argv != NULL);
+-		else
++		} else
+ #endif
++		{
+ 			displayroutes(noresolve, extended);
++		}
+ 		return EXIT_SUCCESS;
++	}
++	else if (strcmp(argv[optind], "add") == 0) {
++		what = RTACTION_ADD;
++	}
++	else if ((strcmp(argv[optind], "del") == 0) ||
++			(strcmp(argv[optind], "delete") == 0)) {
++		what = RTACTION_DEL;
++	}
++	else if (strcmp(argv[optind], "flush") == 0) {
++		what = RTACTION_FLUSH;
+ 	} else {
+-		/* check verb */
+-		if (strcmp(argv[1], "add") == 0)
+-			what = RTACTION_ADD;
+-		else if (strcmp(argv[1], "del") == 0
+-				 || strcmp(argv[1], "delete") == 0)
+-			what = RTACTION_DEL;
+-		else if (strcmp(argv[1], "flush") == 0)
+-			what = RTACTION_FLUSH;
+-		else
+-			bb_show_usage();
++		bb_show_usage();
+ 	}
+ 
+ #ifdef CONFIG_FEATURE_IPV6
+-	if (af == AF_INET6)
++	if (af == AF_INET6) {
+ 		return INET6_setroute(what, 0, argv + 2);
++	} else
+ #endif
+-	return INET_setroute(what, 0, argv + 2);
++		return INET_setroute(what, 0, argv + 2);
+ }
