@@ -1,0 +1,70 @@
+diff -u ../ccache-1.9orig/ccache.c ./ccache.c
+--- ../ccache-1.9orig/ccache.c	Sun May 12 06:55:35 2002
++++ ./ccache.c	Thu May 23 18:19:41 2002
+@@ -25,6 +25,9 @@
+ /* the base cache directory */
+ char *cache_dir = NULL;
+ 
++/* the module */
++char *module = NULL;
++
+ /* the debug logfile name, if set */
+ char *cache_logfile = NULL;
+ 
+@@ -769,6 +772,7 @@
+ 	printf("-c                      run a cache cleanup\n");
+ 	printf("-F <maxfiles>           set maximum files in cache\n");
+ 	printf("-M <maxsize>            set maximum size of cache (use G, M or K)\n");
++	printf("-m <module>		select module\n");
+ 	printf("-h                      this help page\n");
+ 	printf("-V                      print version number\n");
+ }
+@@ -780,7 +784,7 @@
+ 	int c;
+ 	size_t v;
+ 
+-	while ((c = getopt(argc, argv, "hszcF:M:V")) != -1) {
++	while ((c = getopt(argc, argv, "hszcF:M:m:V")) != -1) {
+ 		switch (c) {
+ 		case 'V':
+ 			printf("ccache version %s\n", CCACHE_VERSION);
+@@ -830,10 +834,11 @@
+ int main(int argc, char *argv[])
+ {
+ 	cache_dir = getenv("CCACHE_DIR");
+-	if (!cache_dir) {
+-		x_asprintf(&cache_dir, "%s/.ccache", getenv("HOME"));
+-	}
+-
++	module = getenv("CCACHE_MODULE");
++	if (!cache_dir)
++		x_asprintf(&cache_dir, "%s/.ccache%s%s", getenv("HOME"),
++			module?"/module/":"", module?module:"");
++	
+ 	cache_logfile = getenv("CCACHE_LOGFILE");
+ 
+ 	/* check if we are being invoked as "ccache" */
+@@ -845,6 +850,9 @@
+ 		}
+ 		/* if the first argument isn't an option, then assume we are
+ 		   being passed a compiler name and options */
++		if (module)
++			printf("Using module %s\n", module);
++
+ 		if (argv[1][0] == '-') {
+ 			return ccache_main(argc, argv);
+ 		}
+diff -u ../ccache-1.9orig/cleanup.c ./cleanup.c
+--- ../ccache-1.9orig/cleanup.c	Sat Apr  6 10:48:03 2002
++++ ./cleanup.c	Thu May 23 18:22:45 2002
+@@ -86,8 +86,8 @@
+ 	
+ 	/* delete enough files to bring us below the threshold */
+ 	for (i=0;i<num_files; i++) {
+-		if ((size_threshold==0 || total_size < size_threshold) &&
+-		    (files_threshold==0 || (num_files-i) < files_threshold)) break;
++		if ((size_threshold==0 || total_size > size_threshold) &&
++		    (files_threshold==0 || (num_files-i) > files_threshold)) break;
+ 
+ 		if (unlink(files[i]->fname) != 0 && errno != ENOENT) {
+ 			fprintf(stderr, "unlink %s - %s\n", 
