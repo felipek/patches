@@ -1,0 +1,57 @@
+Index: util-linux/fdisk.c
+===================================================================
+RCS file: /var/cvs/busybox/util-linux/fdisk.c,v
+retrieving revision 1.26
+diff -u -3 -p -Iusage.h -r1.26 fdisk.c
+--- util-linux/fdisk.c	28 Jun 2004 23:50:31 -0000	1.26
++++ util-linux/fdisk.c	5 Sep 2004 05:52:15 -0000
+@@ -5607,7 +5607,10 @@ int fdisk_main(int argc, char **argv) {
+ 	 * Options -C, -H, -S set the geometry.
+ 	 *
+ 	 */
+-	while ((c = getopt(argc, argv, "b:C:H:lS:uvV"
++	while ((c = getopt(argc, argv, "b:C:H:S:uvV"
++#ifdef #ifdef CONFIG_FEATURE_FDISK_WRITABLE
++					"l"
++#endif
+ #ifdef CONFIG_FEATURE_FDISK_BLKSIZE
+ 					"s"
+ #endif
+@@ -5638,11 +5641,11 @@ int fdisk_main(int argc, char **argv) {
+ 			if (user_sectors <= 0 || user_sectors >= 64)
+ 				user_sectors = 0;
+ 			break;
+-		case 'l':
+ #ifdef CONFIG_FEATURE_FDISK_WRITABLE
++		case 'l':
+ 			optl = 1;
+-#endif
+ 			break;
++#endif
+ #ifdef CONFIG_FEATURE_FDISK_BLKSIZE
+ 		case 's':
+ 			opts = 1;
+Index: util-linux/mount.c
+===================================================================
+RCS file: /var/cvs/busybox/util-linux/mount.c,v
+retrieving revision 1.120
+diff -u -3 -p -Iusage.h -r1.120 mount.c
+--- util-linux/mount.c	3 Aug 2004 00:14:02 -0000	1.120
++++ util-linux/mount.c	5 Sep 2004 05:52:26 -0000
+@@ -401,14 +401,14 @@ extern int mount_main(int argc, char **a
+ 		case 'a':
+ 			all = TRUE;
+ 			break;
++#ifdef CONFIG_FEATURE_MTAB_SUPPORT
+ 		case 'f':
+ 			fakeIt = TRUE;
+ 			break;
+ 		case 'n':
+-#ifdef CONFIG_FEATURE_MTAB_SUPPORT
+ 			useMtab = FALSE;
+-#endif
+ 			break;
++#endif
+ 		case 'v':
+ 			break;		/* ignore -v */
+ 		}
