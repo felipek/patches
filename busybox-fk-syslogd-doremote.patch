@@ -1,0 +1,53 @@
+Index: sysklogd/syslogd.c
+===================================================================
+RCS file: /var/cvs/busybox/sysklogd/syslogd.c,v
+retrieving revision 1.116
+diff -u -r1.116 syslogd.c
+--- sysklogd/syslogd.c	8 Sep 2004 10:56:06 -0000	1.116
++++ sysklogd/syslogd.c	14 Sep 2004 16:31:38 -0000
+@@ -432,24 +432,30 @@
+ 	/* todo: supress duplicates */
+ 
+ #ifdef CONFIG_FEATURE_REMOTE_LOG
+-	/* send message to remote logger */
+-	if (-1 == remotefd) {
+-		init_RemoteLog();
+-	}
++	if (doRemoteLog == TRUE) {
++		/* trying connect the socket */
++		if (-1 == remotefd) {
++			init_RemoteLog();
++		}
+ 
+-	if (-1 != remotefd) {
+-		now = 1;
+-		snprintf(line, sizeof(line), "<%d> %s", pri, msg);
+-
+-	retry:
+-    	if(( -1 == sendto(remotefd, line, strlen(line), 0, 
+-						(struct sockaddr *) &remoteaddr, 
+-						sizeof(remoteaddr))) && (errno == EINTR)) {
+-			sleep(now);
+-			now *= 2;
+-			goto retry;
++		/* if we have a valid socket, send the message */
++		if (-1 != remotefd) {
++			now = 1;
++			snprintf(line, sizeof(line), "<%d> %s", pri, msg);
++
++		retry:
++			/* send message to remote logger */
++			if(( -1 == sendto(remotefd, line, strlen(line), 0,
++							(struct sockaddr *) &remoteaddr,
++							sizeof(remoteaddr))) && (errno == EINTR)) {
++				/* sleep now seconds and retry (with now * 2) */
++				sleep(now);
++				now *= 2;
++				goto retry;
++			}
+ 		}
+ 	}
++
+ 	if (local_logging == TRUE)
+ #endif
+ 	{
