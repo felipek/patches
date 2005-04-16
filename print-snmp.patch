@@ -1,0 +1,27 @@
+--- print-snmp.c~	Wed Jan  5 02:05:04 2005
++++ print-snmp.c	Sat Apr 16 02:20:55 2005
+@@ -1320,13 +1320,13 @@ snmppdu_print(u_short pduid, const u_cha
+ 	if ((pduid == GETREQ || pduid == GETNEXTREQ || pduid == SETREQ
+ 	    || pduid == INFORMREQ || pduid == V2TRAP || pduid == REPORT)
+ 	    && elem.data.integer != 0) {
+-		char errbuf[10];
++		char errbuf[20];
+ 		printf("[errorStatus(%s)!=0]",
+ 			DECODE_ErrorStatus(elem.data.integer));
+ 	} else if (pduid == GETBULKREQ) {
+ 	        printf(" N=%d", elem.data.integer);
+ 	} else if (elem.data.integer != 0) {
+-		char errbuf[10];
++		char errbuf[20];
+ 		printf(" %s", DECODE_ErrorStatus(elem.data.integer));
+ 		error = elem.data.integer;
+ 	}
+@@ -1415,7 +1415,7 @@ trappdu_print(const u_char *np, u_int le
+ 	}
+ 	generic = elem.data.integer;
+ 	{
+-		char buf[10];
++		char buf[20];
+ 		printf(" %s", DECODE_GenericTrap(generic));
+ 	}
+ 	length -= count;
