@@ -1,0 +1,224 @@
+--- apinger-0.6.1/configure.ac	2003-03-26 08:37:16 -0300
++++ apinger-0.6.1-felipek/configure.ac	2005-10-22 05:17:44 -0300
+@@ -23,7 +23,7 @@ AC_HEADER_STDC
+ AC_HEADER_SYS_WAIT
+ AC_CHECK_HEADERS([arpa/inet.h errno.h malloc.h \
+ 		stddef.h stdlib.h string.h sys/socket.h \
+-		sys/time.h syslog.h unistd.h time.h \
++		sys/time.h syslog.h unistd.h time.h net/if.h \
+ 		assert.h sys/poll.h signal.h pwd.h grp.h stdarg.h\
+ 		limits.h sys/wait.h sched.h sys/ioctl.h sys/uio.h])
+ AC_HEADER_TIME
+@@ -33,7 +33,7 @@ JK_AP_INET
+ 
+ AC_ARG_ENABLE(ipv6,[AC_HELP_STRING([--disable-ipv6],
+ 	      			[Disable IPv6 support.])],
+-			      		[],[enable_ipv6=yes])
++			      		[enable_ipv6=no],[enable_ipv6=yes])
+ if test "x$enable_ipv6" = "xyes" ; then
+ 	JK_AP_INET6
+ fi
+--- apinger-0.6.1/src/apinger.c	2003-03-26 08:24:59 -0300
++++ apinger-0.6.1-felipek/src/apinger.c	2005-10-22 05:10:33 -0300
+@@ -894,17 +894,21 @@ int i;
+ 		pfd[npfd].revents=0;
+ 		pfd[npfd++].fd=icmp_sock;
+ 	}
++#ifdef HAVE_IPV6
+ 	if (icmp6_sock){
+ 		pfd[npfd].events=POLLIN|POLLERR|POLLHUP|POLLNVAL;
+ 		pfd[npfd++].fd=icmp6_sock;
+ 		pfd[npfd].revents=0;
+ 	}
++#endif
+ 	while(1){
+ 		poll(pfd,npfd,-1);
+ 		for(i=0;i<npfd;i++){
+ 			if (!pfd[i].revents&POLLIN) continue;
+ 			if (pfd[i].fd==icmp_sock) recv_icmp();
++#ifdef HAVE_IPV6
+ 			else if (pfd[i].fd==icmp6_sock) recv_icmp6();
++#endif
+ 			pfd[i].revents=0;
+ 		}
+ 	};
+@@ -957,12 +961,14 @@ struct piped_info pi;
+ 		pfd[npfd].revents=0;
+ 		pfd[npfd++].fd=icmp_sock;
+ 	}
++#ifdef HAVE_IPV6
+ 	if (icmp6_sock){
+ 		pfd[npfd].events=POLLIN|POLLERR|POLLHUP|POLLNVAL;
+ 		pfd[npfd++].fd=icmp6_sock;
+ 		pfd[npfd].revents=0;
+ 	}
+ #endif
++#endif
+ 	if (config->status_interval){
+ 		gettimeofday(&cur_time,NULL);
+ 		tv.tv_sec=config->status_interval/1000;
+@@ -1057,8 +1063,10 @@ struct piped_info pi;
+ 			}
+ #else
+ 			if (pfd[i].fd==icmp_sock) recv_icmp();
++#ifdef HAVE_IPV6
+ 			else if (pfd[i].fd==icmp6_sock) recv_icmp6();
+ #endif
++#endif
+ 			pfd[i].revents=0;
+ 		}
+ 		if (status_request){
+--- apinger-0.6.1/src/apinger.h	2002-12-20 06:19:57 -0300
++++ apinger-0.6.1-felipek/src/apinger.h	2005-10-22 05:11:34 -0300
+@@ -118,7 +118,9 @@ extern int foreground;
+ extern char *config_file;
+ 
+ extern int icmp_sock;
++#ifdef HAVE_IPV6
+ extern int icmp6_sock;
++#endif
+ extern int ident;
+ 
+ extern struct timeval next_probe;
+@@ -127,9 +129,11 @@ int make_icmp_socket(void);
+ void recv_icmp(void);
+ void send_icmp_probe(struct target *t,int seq);
+ 
++#ifdef HAVE_IPV6
+ int make_icmp6_socket(void);
+ void recv_icmp6(void);
+ void send_icmp6_probe(struct target *t,int seq);
++#endif
+ 
+ #ifdef FORKED_RECEIVER
+ void pipe_reply(struct timeval time_recv,int seq,struct trace_info *ti);
+--- apinger-0.6.1/src/main.c	2003-03-26 08:27:47 -0300
++++ apinger-0.6.1-felipek/src/main.c	2005-10-22 05:12:54 -0300
+@@ -20,6 +20,7 @@
+ 
+ #include "config.h"
+ #include "apinger.h"
++#include <net/if.h>
+ 
+ #include <stdio.h>
+ #ifdef HAVE_STDLIB_H
+@@ -95,7 +96,9 @@ int foreground=1;
+ char *config_file=CONFIG;
+ 
+ int icmp_sock;
++#ifdef HAVE_IPV6
+ int icmp6_sock;
++#endif
+ int ident;
+ 
+ struct timeval next_probe={0,0};
+@@ -151,9 +154,27 @@ void usage(const char *name){
+ 	fprintf(stderr,"\t-g <dir>\tgenerate simple rrd-cgi script.\n");
+ 	fprintf(stderr,		"\t\t<dir> is a directory where generated graph will be stored.\n");
+ 	fprintf(stderr,"\t-l <location>\tHTTP location of generated graphs.\n");
++	fprintf(stderr,"\t-i <interface>\tinterface.\n");
+ 	fprintf(stderr,"\t-h\tthis help message.\n");
+ }
+ 
++int
++bindtodevice(int sd, char *device)
++{
++	struct ifreq interface;
++
++	strncpy(interface.ifr_ifrn.ifrn_name, device, IFNAMSIZ);
++
++	if (setsockopt(sd, SOL_SOCKET, SO_BINDTODEVICE,
++		(char *)&interface, sizeof (interface)) < 0) {
++		close(sd);
++		return -1;
++	}
++
++	return 0;
++}
++
++
+ int main(int argc,char *argv[]){
+ struct passwd *pw;
+ struct group *gr;
+@@ -165,8 +186,9 @@ int do_debug=0;
+ int stay_foreground=0;
+ char *graph_dir=NULL;
+ char *graph_location="/apinger/";
++char *interface=NULL;
+ 
+-	while((c=getopt(argc,argv,"fdhc:g:l:")) != -1){
++	while((c=getopt(argc,argv,"fdhc:g:i:l:")) != -1){
+ 		switch(c){
+ 			case 'f':
+ 				stay_foreground=1;
+@@ -186,6 +208,9 @@ char *graph_location="/apinger/";
+ 			case 'l':
+ 				graph_location=optarg;
+ 				break;
++			case 'i':
++				interface=optarg;
++				break;
+ 			case ':':
+ 				fprintf (stderr, "Command-line option argument missing.\n");
+ 				return 1;
+@@ -218,9 +243,35 @@ char *graph_location="/apinger/";
+ 	}
+ 
+ 	make_icmp_socket();
++
++#ifdef HAVE_IPV6
+ 	make_icmp6_socket();
+-	if (icmp6_sock<0 && icmp_sock<0){
++#endif
++
++	if (icmp_sock < 0)
++		return 1;
++
++#ifdef HAVE_IPV6
++	if (icmp6_sock < 0)
+ 		return 1;
++#endif
++
++	if (interface != NULL) {
++#ifdef HAVE_IPV6
++		if (icmp6_sock >= 0) {
++			if ((bindtodevice(icmp6_sock, interface)) < 0) {
++				close(icmp6_sock);
++				return 1;
++			}
++		}
++#endif
++
++		if (icmp_sock >= 0) {
++			if ((bindtodevice(icmp_sock, interface)) < 0) {
++				close(icmp_sock);
++				return 1;
++			}
++		}
+ 	}
+ 
+ 	pw=getpwnam(config->user);
+@@ -259,8 +310,13 @@ char *graph_location="/apinger/";
+ 		}
+ 		foreground=0;
+ 		for(i=0;i<255;i++)
++#ifdef HAVE_IPV6
+ 			if (i!=icmp_sock && i!=icmp6_sock)
+ 				close(i);
++#else
++			if (i != icmp_sock)
++				close(i);
++#endif
+ 		setsid();	
+ 	}
+ 	
+@@ -288,7 +344,9 @@ char *graph_location="/apinger/";
+ #endif
+ 	main_loop();
+ 	if (icmp_sock>=0) close(icmp_sock);
++#ifdef HAVE_IPV6
+ 	if (icmp6_sock>=0) close(icmp6_sock);
++#endif
+ 
+ 	logit("Exiting on signal %i.",interrupted_by);
+ 
