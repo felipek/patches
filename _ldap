@@ -1,0 +1,108 @@
+#compdef ldapadd ldapcompare ldapdelete ldapmodify ldapmodrdn ldappasswd ldapsearch ldapwhoami
+#
+# LDAP completion definitions.
+# Felipe Kellermann  <felipek@wait4.org>  19072006
+
+
+local curcontext="$curcontext" state line expl
+local __ldap_generic __ldap_key=__ldap_${service#ldap}
+
+
+# LDAP scope (search)
+function __ldap_scope
+{
+	compadd ${expl[@]} base one sub children && ret=0
+}
+
+# ldapadd definitions
+__ldap_add=(${__ldap_modify[@]})
+
+# ldapcompare definitions
+__ldap_compare=("-z[Quiet mode, don\'t print anything, use return values (compare)]")
+
+# ldapdelete definitions
+__ldap_delete=("-r[Delete recursively (delete)]")
+
+# ldapmodify definitions
+__ldap_modify=(
+  "-a[Add values (default is to replace) (modify)]" \
+  "-E[\[!\]ext=extparam  Modify extensions (! indicate s criticality) (modify)]" \
+  "-F[Force all changes records to be used (modify)]" \
+  "-S+[<file>  Write skipped modifications to \'file\' (modify)]:skipped modifications:_files" \
+)
+
+# ldapmodrdn definitions
+__ldap_modrdn=(
+  "-r[Remove old RDN (modrdn)]" \
+  "-s+[newsup  New superior entry (modrdn)]"
+)
+
+# ldappasswd definitions
+__ldap_passwd=(
+  "-a+[secret  Old password (passwd)]:password secret" \
+  "-A[Prompt for old password (passwd)]" \
+  "-t+[file  Read file for old password (passwd)]:password file:_files" \
+  "-s+[secret  New password (passwd)]:password secret" \
+  "-S[Prompt for new password (passwd)]" \
+  "-T+[file  Read file for new password (passwd)]:password file:_files"
+)
+
+# ldapsearch definitions
+__ldap_search=(
+  "-a+[deref  One of never (default), always, search, or find (search)]" \
+  "-A[Retrieve attribute names only (no values) (search)]" \
+  "-b+[basedn  Base dn for search (search)]" \
+  "-E+[\[!\]<ext>\[=<extparam>\] search extensions (! indicates criticality) (search)]" \
+  "-F+[prefix  URL prefix for files (default: file:///tmp/) (search)]" \
+  "-l+[limit  Time limit (in seconds, or \'none\' or \'max\') for search (search)]" \
+  "-L[Print responses in LDIFv1 format (search)]" \
+  "-LL[Print responses in LDIF format without comments (search)]" \
+  "-LLL[Print responses in LDIF format without comments and version (search)]" \
+  "-s+[scope  One of base, one, sub or children (search scope) (search)]:scope:__ldap_scope" \
+  "-S+[attr  Sort the results by attribute \'attr\' (search)]" \
+  "-t[write  Binary values to files in temporary directory (search)]" \
+  "-tt[write  All values to files in temporary directory (search)]" \
+  "-T+[path  Write files to directory specified by path (default: /tmp) (search)]" \
+  "-u[include  User Friendly entry names in the output (search)]" \
+  "-z+[limit  Size limit (in entries, or \'none\' or \'max\') for search (search)]"
+)
+
+# ldapwhoami definitions
+__ldap_whoami=()
+
+
+# Generic ldap definitions
+__ldap_generic=(
+  "-c[Continuous operation mode (do not stop on errors)]" \
+  "-d+[Set LDAP debugging level to \'level\']:integer" \
+  "-D+[<binddn>  Bind DN]:bind" \
+  "-e+[\[!\]<ext>\[=<extparam>\]  General extensions (! indicates criticality)]" \
+  "-f+[<file>  Read operations from \'file\']:operations file:_files" \
+  "-h+[<host>  LDAP server]:host" \
+  "-H+[<URI>  LDAP Uniform Resource Indentifier(s)]:uri" \
+  "-I[Use SASL Interactive mode]" \
+  "-k[Use Kerberos authentication]" \
+  "-K[Like -k, but do only step 1 of the Kerberos bind]" \
+  "-M[Enable Manage DSA IT control (-MM to make critical)]" \
+  "-n[Show what would be done but don\'t actually do it]" \
+  "-O+[<props>  SASL security properties]:props" \
+  "-p+[<port>  Port on LDAP server]:port" \
+  "-P+[<version>  Procotol version (default: 3)]:version" \
+  "-Q[Use SASL Quiet mode]" \
+  "-R+[<realm>  SASL realm]:realm" \
+  "-U+[<authcid>  SASL authentication identity]:authcid" \
+  "-v[Run in verbose mode (diagnostics to standard output)]" \
+  "-V[Print version info (-VV only)]" \
+  "-w+[<passwd>  Bind password (for simple authentication)]:password" \
+  "-W[Prompt for bind password]" \
+  "-x[Simple authentication]" \
+  "-X+[<authzid>  SASL authorization identity (\"dn:<dn>\" or \"u:<user>\")]:->authzid" \
+  "-y+[<file>  Read password from file]:password file:_files" \
+  "-Y+[<mech>  SASL mechanism]:mech" \
+  "-Z[Start TLS request (-ZZ to require successful response)]" \
+  '*::arguments: _normal'
+)
+
+
+# Options magic
+_arguments -C -s ${__ldap_generic[@]} ${${(P)${__ldap_key}}[@]}
